@@ -32,6 +32,9 @@ public:
         SegmentOverlap,
         ReadFailed,
         WriteFailed,
+        // Writes are temporarily blocked by OTA maintenance; retryable and
+        // never moves the store out of Ready (distinct from WriteFailed).
+        WriteSuspended,
         VerifyFailed,
         CleanupFailed,
         InvalidStartTime,

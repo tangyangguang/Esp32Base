@@ -96,10 +96,12 @@ bool Esp32BaseFs::begin() { return true; }
 bool Esp32BaseFs::isReady() { return true; }
 bool Esp32BaseFs::format() { g_files.clear(); return true; }
 bool Esp32BaseFs::createFixedFile(const char* path, uint32_t size, uint8_t fillByte) {
+    if (esp32base_internal::fsWritesSuspended()) return false;
     g_files[path] = std::vector<uint8_t>(size, fillByte);
     return true;
 }
 bool Esp32BaseFs::writeBytes(const char* path, const uint8_t* data, size_t length) {
+    if (esp32base_internal::fsWritesSuspended()) return false;
     if (!path || (!data && length > 0)) return false;
     g_files[path] = std::vector<uint8_t>(data, data + length);
     return true;
@@ -134,8 +136,12 @@ Esp32BaseFs::RemoveFileResult Esp32BaseFs::removeFileWithRecovery(const char* pa
     if (g_removeFailurePaths.count(path ? path : "")) return REMOVE_FILE_FAILED;
     return g_files.erase(path ? path : "") ? REMOVE_FILE_DELETED : REMOVE_FILE_FAILED;
 }
-bool Esp32BaseFs::removeFile(const char* path) { return g_files.erase(path ? path : "") != 0; }
+bool Esp32BaseFs::removeFile(const char* path) {
+    if (esp32base_internal::fsWritesSuspended()) return false;
+    return g_files.erase(path ? path : "") != 0;
+}
 bool Esp32BaseFs::rename(const char* from, const char* to) {
+    if (esp32base_internal::fsWritesSuspended()) return false;
     if (g_renameFails) return false;
     auto found = g_files.find(from ? from : "");
     if (found == g_files.end() || g_files.count(to ? to : "")) return false;
@@ -218,7 +224,8 @@ bool esp32base_internal::fsCreateWithSegments(const char* path,
                                                const FsWriteSegment* segments,
                                                size_t segmentCount) {
     ++g_eventStoreWriteAttempts;
-    if (g_fileSystemWriteFails || g_segmentCreateFails || Esp32BaseFs::exists(path)) return false;
+    if (g_fileSystemWriteFails || g_fsWritesSuspended || g_segmentCreateFails ||
+        Esp32BaseFs::exists(path)) return false;
     std::vector<uint8_t> bytes;
     for (size_t i = 0; i < segmentCount; ++i) {
         bytes.insert(bytes.end(), segments[i].data, segments[i].data + segments[i].length);

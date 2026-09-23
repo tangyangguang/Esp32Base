@@ -1172,6 +1172,10 @@ bool Esp32BaseRecordStore::appendWithDuration(uint32_t durationSec,
 
 bool Esp32BaseRecordStore::appendRecorded(const RecordTiming& timing,
                                           const uint8_t* payload, size_t payloadSizeBytes) {
+    if (esp32base_internal::fsWritesSuspended()) {
+        error_ = StoreError::WriteSuspended;  // transient: keep state Ready
+        return false;
+    }
     if (!isWritable() || !payload || payloadSizeBytes != payloadSizeBytes_) {
         if (!payload || payloadSizeBytes != payloadSizeBytes_) error_ = StoreError::InvalidPayload;
         return false;
@@ -1502,6 +1506,7 @@ const char* Esp32BaseRecordStore::storeErrorName(StoreError error) {
         case StoreError::SegmentOverlap: return "segment_overlap";
         case StoreError::ReadFailed: return "read_failed";
         case StoreError::WriteFailed: return "write_failed";
+        case StoreError::WriteSuspended: return "write_suspended";
         case StoreError::VerifyFailed: return "verify_failed";
         case StoreError::CleanupFailed: return "cleanup_failed";
         case StoreError::InvalidStartTime: return "invalid_start_time";
