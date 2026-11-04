@@ -118,6 +118,7 @@ struct NativeTestState {
     std::vector<NativeTestRoute> routes;
     std::vector<NativeTestStaticAsset> staticAssets;
     std::vector<Esp32BaseWeb::NativeTestHeader> navItems;
+    Esp32BaseWeb::Handler headExtraCallback = nullptr;
     Esp32BaseWeb::NativeTestResponse response{0, "", "", {}, false, false};
 };
 
@@ -581,7 +582,8 @@ bool Esp32BaseWeb::setBuiltinLabel(BuiltinPage, const char*) {
     return true;
 }
 
-void Esp32BaseWeb::setHeadExtraCallback(Handler) {
+void Esp32BaseWeb::setHeadExtraCallback(Handler handler) {
+    nativeState().headExtraCallback = handler;
 }
 
 Esp32BaseWeb::Method Esp32BaseWeb::currentMethod() {
@@ -622,7 +624,15 @@ void Esp32BaseWeb::sendHeader(const char* title) {
     }
     sendChunk("<!doctype html><html><head><title>");
     writeHtmlEscaped(title ? title : nativeState().deviceName.c_str());
-    sendChunk("</title></head><body><main class='page'>");
+    sendChunk("</title>");
+    // Mirror the production sendHeader(): project pages inject head extras,
+    // built-in /esp32base/* pages never do.
+    const std::string& activePath = nativeState().path;
+    const bool builtinPath = activePath.rfind("/esp32base", 0) == 0;
+    if (nativeState().headExtraCallback && !builtinPath) {
+        nativeState().headExtraCallback();
+    }
+    sendChunk("</head><body><main class='page'>");
 }
 
 void Esp32BaseWeb::sendFooter() {
@@ -904,6 +914,7 @@ void Esp32BaseWeb::nativeTestReset() {
     state.routes.clear();
     state.staticAssets.clear();
     state.navItems.clear();
+    state.headExtraCallback = nullptr;
     clearResponse();
     registerNativeBuiltinRoutes();
 }
@@ -956,6 +967,7 @@ bool Esp32BaseWeb::nativeTestRun(Handler handler) {
 
 bool Esp32BaseWeb::nativeTestDispatch(const char* path, Method method) {
     NativeTestState& state = nativeState();
+    state.path = path && path[0] ? path : "/";
     for (const NativeTestRoute& route : state.routes) {
         if (route.path == (path ? path : "") && routeMatches(route.method, method)) {
             state.method = method;

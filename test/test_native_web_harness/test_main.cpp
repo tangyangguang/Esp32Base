@@ -53,6 +53,15 @@ static void combinedRootHandler() {
     Esp32BaseWeb::sendHtml(200, "<h1>Combined home</h1>");
 }
 
+static void chromePageHandler() {
+    Esp32BaseWeb::sendHeader("Chrome");
+    Esp32BaseWeb::sendFooter();
+}
+
+static void testHeadExtraCallback() {
+    Esp32BaseWeb::sendChunk("<meta name='x-head-extra' content='1'>");
+}
+
 static void assertRedirect(const char* path, const char* expectedLocation) {
     TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch(path, Esp32BaseWeb::METHOD_GET));
     TEST_ASSERT_EQUAL(302, Esp32BaseWeb::nativeTestResponse().code);
@@ -283,6 +292,25 @@ void test_builtin_routes_home_combined_preserve_business_home_behavior() {
     TEST_ASSERT_EQUAL_STRING("<h1>Combined home</h1>", Esp32BaseWeb::nativeTestResponse().body.c_str());
 }
 
+void test_native_head_extra_only_on_project_chrome_pages() {
+    Esp32BaseWeb::nativeTestReset();
+    Esp32BaseWeb::setHomeMode(Esp32BaseWeb::HOME_APP);
+    Esp32BaseWeb::setHeadExtraCallback(testHeadExtraCallback);
+    TEST_ASSERT_TRUE(Esp32BaseWeb::addPage("/app", "App", chromePageHandler));
+
+    TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch("/app", Esp32BaseWeb::METHOD_GET));
+    TEST_ASSERT_EQUAL(200, Esp32BaseWeb::nativeTestResponse().code);
+    TEST_ASSERT_NOT_EQUAL(-1, static_cast<int>(
+        Esp32BaseWeb::nativeTestResponse().body.find("x-head-extra")));
+
+    // Built-in pages must never receive the project head extra.
+    TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch("/esp32base/status",
+                                                        Esp32BaseWeb::METHOD_GET));
+    TEST_ASSERT_EQUAL(-1, static_cast<int>(
+        Esp32BaseWeb::nativeTestResponse().body.find("x-head-extra")));
+    Esp32BaseWeb::setHeadExtraCallback(nullptr);
+}
+
 void test_status_redirect_preserves_and_encodes_query_parameters() {
     Esp32BaseWeb::nativeTestReset();
     Esp32BaseWeb::nativeTestBeginRequest(Esp32BaseWeb::METHOD_GET, "/esp32base");
@@ -481,6 +509,7 @@ int main(int, char**) {
     RUN_TEST(test_builtin_routes_home_esp32base_use_canonical_status);
     RUN_TEST(test_builtin_routes_home_app_keep_business_root_and_system_status);
     RUN_TEST(test_builtin_routes_home_combined_preserve_business_home_behavior);
+    RUN_TEST(test_native_head_extra_only_on_project_chrome_pages);
     RUN_TEST(test_status_redirect_preserves_and_encodes_query_parameters);
     RUN_TEST(test_status_auth_footer_recovery_and_system_routes);
     RUN_TEST(test_other_builtin_page_routes_remain_available);
