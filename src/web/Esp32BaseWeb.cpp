@@ -220,6 +220,10 @@ bool routeMatches(Esp32BaseWeb::Method routeMethod, Esp32BaseWeb::Method request
 
 bool addNativeRoute(const char* path, const char* title, Esp32BaseWeb::Method method,
                     Esp32BaseWeb::Handler handler, bool appPage) {
+    // Mirror production addPage(): titles must fit Route.title[24].
+    if (appPage && (!title || !title[0] || std::strlen(title) >= 24)) {
+        return false;
+    }
     if (!validRoutePath(path) || !handler ||
         (method != Esp32BaseWeb::METHOD_GET && method != Esp32BaseWeb::METHOD_POST &&
          method != Esp32BaseWeb::METHOD_ANY)) {

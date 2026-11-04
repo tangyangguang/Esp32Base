@@ -292,6 +292,13 @@ void test_builtin_routes_home_combined_preserve_business_home_behavior() {
     TEST_ASSERT_EQUAL_STRING("<h1>Combined home</h1>", Esp32BaseWeb::nativeTestResponse().body.c_str());
 }
 
+void test_native_page_title_mirrors_route_title_capacity() {
+    Esp32BaseWeb::nativeTestReset();
+    // Route.title is char[24]: 24 UTF-8 bytes must be rejected, like production.
+    TEST_ASSERT_FALSE(Esp32BaseWeb::addPage("/long", "农场控制（旧版页面）", chromePageHandler));
+    TEST_ASSERT_TRUE(Esp32BaseWeb::addPage("/ok", "农场旧版", chromePageHandler));
+}
+
 void test_native_head_extra_only_on_project_chrome_pages() {
     Esp32BaseWeb::nativeTestReset();
     Esp32BaseWeb::setHomeMode(Esp32BaseWeb::HOME_APP);
@@ -509,6 +516,7 @@ int main(int, char**) {
     RUN_TEST(test_builtin_routes_home_esp32base_use_canonical_status);
     RUN_TEST(test_builtin_routes_home_app_keep_business_root_and_system_status);
     RUN_TEST(test_builtin_routes_home_combined_preserve_business_home_behavior);
+    RUN_TEST(test_native_page_title_mirrors_route_title_capacity);
     RUN_TEST(test_native_head_extra_only_on_project_chrome_pages);
     RUN_TEST(test_status_redirect_preserves_and_encodes_query_parameters);
     RUN_TEST(test_status_auth_footer_recovery_and_system_routes);
