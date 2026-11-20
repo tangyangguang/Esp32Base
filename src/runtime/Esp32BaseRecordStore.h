@@ -161,6 +161,8 @@ public:
     static const char* storeErrorName(StoreError error);
 
 private:
+    friend class Esp32BaseStorage;
+
     static constexpr size_t MAX_RUNTIME_SEGMENTS = 40;
 
     struct SegmentRuntime {

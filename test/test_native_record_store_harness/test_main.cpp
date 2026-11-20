@@ -891,8 +891,8 @@ void test_storage_coordinates_multiple_stores_capacity_paths_maintenance_and_for
     Esp32BaseStorage::StorageStatus storageStatus;
     const uint32_t capacityCalls = g_storageInfoCalls;
     TEST_ASSERT_TRUE(Esp32BaseStorage::readStatus(storageStatus));
-    // One fresh FS snapshot plus each registered Store's status query.
-    TEST_ASSERT_EQUAL_UINT32(capacityCalls + 3, g_storageInfoCalls);
+    // Per-store reservation is already tracked in RAM.
+    TEST_ASSERT_EQUAL_UINT32(capacityCalls + 1, g_storageInfoCalls);
     TEST_ASSERT_TRUE(storageStatus.unmanagedWritableBytes <= storageStatus.fileSystemFreeBytes);
     g_storageInfoFails = true;
     const uint32_t failureCalls = g_storageInfoCalls;

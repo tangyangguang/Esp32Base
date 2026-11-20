@@ -90,4 +90,7 @@ public:
     static const char* lastErrorReason();
     static const char* storageStateName(StorageState state);
     static const char* storageErrorName(StorageError error);
+
+private:
+    static size_t unmanagedWritableFromSnapshot(size_t total, size_t used);
 };

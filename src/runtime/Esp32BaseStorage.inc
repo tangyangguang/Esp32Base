@@ -81,27 +81,18 @@ bool pathInside(const char* path, const char* root) {
     return path[length] == '\0' || path[length] == '/';
 }
 
-#if ESP32BASE_ENABLE_RECORD_STORE
-uint64_t remainingRecordReservation() {
-    uint64_t remaining = 0;
-    for (uint8_t i = 0; i < g_recordStoreCount; ++i) {
-        Esp32BaseRecordStore::StoreStatus status;
-        if (!g_recordStores[i] || !g_recordStores[i]->readStatus(status)) {
-            continue;
-        }
-        if (status.maximumStoreBytes > status.currentStoreBytes) {
-            remaining += status.maximumStoreBytes - status.currentStoreBytes;
-        }
-    }
-    return remaining;
-}
-#endif
+} // namespace
 
-size_t unmanagedWritableFromSnapshot(size_t total, size_t used) {
+size_t Esp32BaseStorage::unmanagedWritableFromSnapshot(size_t total, size_t used) {
     if (used >= total) return 0;
     uint64_t required = storageSafetyReserve(total);
 #if ESP32BASE_ENABLE_RECORD_STORE
-    required += remainingRecordReservation();
+    for (uint8_t i = 0; i < g_recordStoreCount; ++i) {
+        const auto* store = g_recordStores[i];
+        if (store && store->definitionSet_ && store->maximumStoreBytes_ > store->currentStoreBytes_) {
+            required += store->maximumStoreBytes_ - store->currentStoreBytes_;
+        }
+    }
 #endif
 #if ESP32BASE_ENABLE_FILELOG
     const uint32_t budget = configuredFileLogBudget();
@@ -113,8 +104,6 @@ size_t unmanagedWritableFromSnapshot(size_t total, size_t used) {
     const uint64_t freeBytes = total - used;
     return freeBytes > required ? static_cast<size_t>(freeBytes - required) : 0;
 }
-
-} // namespace
 
 bool Esp32BaseStorage::begin() {
     if (!Esp32BaseFs::isReady()) {
