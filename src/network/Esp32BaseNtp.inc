@@ -162,7 +162,8 @@ void Esp32BaseNtp::onTimeSynced(TimeSyncCallback callback) {
 }
 
 bool Esp32BaseNtp::isCurrentBootEvent(uint32_t bootId) {
-    return bootId != 0 && bootId == Esp32BaseTime::snapshot().bootId;
+    return bootId != 0 && bootId != Esp32BaseTime::UNKNOWN_BOOT_ID &&
+           bootId == Esp32BaseTime::snapshot().bootId;
 }
 
 bool Esp32BaseNtp::canResolveCurrentBootEvent(uint32_t bootId) {

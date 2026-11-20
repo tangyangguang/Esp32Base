@@ -313,7 +313,8 @@ public:
 
 - `appendInstant()` 自动保存完成快照，`durationSec=0`。
 - 实际业务动作开始时调用 `captureStartTime()`，动作得到正常或异常结果后调用 `appendCompleted()`。
-- 开始和完成必须属于同一个boot；跨boot调用被拒绝。
+- 开始和完成必须属于同一个已知会话。无法建立会话身份时，依赖 `captureStartTime()` 的动作准备也会收到失败结果。
+- 若 NVS 被独立擦除而 LittleFS 历史仍保留，应用需要将旧历史的相对时间保留为未知。
 - 有可信RTC/NTP时间时保存epoch，否则保存 `bootId + uptimeSec`；`resolveCompletedEpoch()` 和 `resolveStartedEpoch()` 只在能够可靠解析时返回真实时间。
 - 计划时间不是通用实际动作时间；业务确实需要时放入自己的payload。
 
@@ -651,7 +652,7 @@ public:
 
 `wakeReason()` 只表示从 sleep 唤醒的来源，例如 `timer`、`ext0`、`gpio`；普通上电或普通复位没有 sleep 唤醒来源，因此返回 `undefined` 是正常状态。`wakeReasonText()` 返回对应中文说明，其中 `undefined` 对应 `非睡眠唤醒`。
 
-`restartLogCount()` 返回库维护的重启/休眠生命周期日志计数，存储在 `eb_sys.rst_cnt`，最大饱和为 255。库内部保留最近 4 条 reason 作为诊断环。`Esp32BaseSystem::restart()`、`Esp32BaseSleep::deepSleep*()` 和 OTA rollback 进入重启/休眠前会写入该 lifecycle reason；秒级 deep sleep 设备如果长期调用库 sleep API，会产生对应 NVS 写入。是否跳过 deep sleep lifecycle log 属于诊断语义变化，不能为了 Flash 寿命默认改变。
+`restartLogCount()` 返回库维护的重启日志计数，存储在 `eb_sys.rst_cnt`，最大饱和为 255。库内部保留最近 4 条重启原因供诊断。例行深睡通过复位原因和唤醒源诊断。
 
 ## 6. Esp32BaseBus
 
@@ -1075,7 +1076,7 @@ NTP 默认使用 UTC+8，即 `ESP32BASE_NTP_GMT_OFFSET_SEC=(8L * 3600L)`、`ESP3
 - `uptimeSec` 和 `bootId` 在未同步时也可用，用于记录“本次开机 +N 秒”的业务事件；`uptimeSec` 来自 ESP-IDF 64-bit 运行时间计数源，不受 Arduino `millis()` 约 49.7 天回卷影响。
 - `bootStartEpochSec` 仅在本次 boot 已同步后有效，值为 `epochSec - uptimeSec`。`epochSec` 读取当前系统 UTC，后续 SNTP 的前调、回调和渐进校正会反映在快照中，不再固定使用首次对时结果；`uptimeSec` 不受这些校正影响。开机时刻是按当前 UTC 估计的映射，会随校时调整，不能当作单调时钟或精确的历史校时轨迹。当前系统 UTC 失去可信性时，`synced=false`，epoch 与映射归零。
 
-`Esp32Base::begin()` 会在系统模块初始化后调用 `Esp32BaseTime::initBootSession()`，`bootId` 复用 `Esp32BaseSystem::bootCount()`，不为时间模块额外写启动期 NVS。`bootId=0` 保留为未知；正常非 sleep 重启使用非零 boot count，deep sleep 唤醒沿用上一次非 sleep 重启计数。业务项目不需要手动调用 `initBootSession()`，除非绕过 `Esp32Base::begin()` 直接使用时间模块。
+`Esp32Base::begin()` 在 System 初始化后建立时间会话。普通启动使用已持久化的启动计数，深睡唤醒结合该计数与 RTC 保留的唤醒序号生成独立会话 ID，无需每次唤醒写 NVS。深睡会话支持至多 2047 次非睡眠启动和每次启动后约 104 万次唤醒。RTC 状态丢失、启动计数保存失败或计数越界时，`bootId` 为 `UNKNOWN_BOOT_ID`，相对时间不能回填，可信绝对时间仍可使用。记录可继续用 `appendInstant()` 或 `appendRecorded()` 保存，`captureStartTime()` / `appendCompleted()` 要求已知会话。
 
 `Esp32BaseTime::onTimeSynced(callback)` 注册一个轻量单回调；如果注册时当前 boot 已有可信真实时间，会立即回调一次。回调参数是同步瞬间的 `Snapshot`，业务可据此扫描自己的日志，把同一 `bootId` 的相对 `uptimeSec` 事件回填为真实时间。基础库不理解也不改写业务日志结构。`Esp32BaseNtp::onTimeSynced(callback)` 只在 NTP 同步语义下使用。
 

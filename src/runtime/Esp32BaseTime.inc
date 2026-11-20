@@ -8,6 +8,10 @@
 #include "../core/Esp32BaseSystem.h"
 
 #include <esp_timer.h>
+#if !defined(ESP32BASE_TIME_NATIVE_TEST)
+#include <esp_attr.h>
+#include <esp_system.h>
+#endif
 #include <limits.h>
 #include <stdio.h>
 #include <sys/time.h>
@@ -19,6 +23,41 @@ uint32_t g_bootId = 0;
 uint32_t g_bootStartEpochSec = 0;
 Esp32BaseTime::Source g_source = Esp32BaseTime::SOURCE_UPTIME;
 Esp32BaseTime::TimeSyncCallback g_callback = nullptr;
+
+constexpr uint32_t kDeepSleepBootIdBit = 1UL << 31;
+constexpr uint32_t kWakeSequenceBits = 20;
+constexpr uint32_t kMaxWakeSequence = (1UL << kWakeSequenceBits) - 1U;
+constexpr uint32_t kMaxDeepSleepBootCount = (kDeepSleepBootIdBit - 1U) >> kWakeSequenceBits;
+
+struct RetainedTimeSession {
+    uint32_t bootCount;
+    uint32_t wakeSequence;
+};
+
+#if defined(ESP32BASE_TIME_NATIVE_TEST)
+RetainedTimeSession g_retainedTimeSession = {};
+uint32_t g_nativePersistentBootCount = 1;
+bool g_nativeDeepSleepWake = false;
+#else
+RTC_DATA_ATTR RetainedTimeSession g_retainedTimeSession = {};
+#endif
+
+uint32_t timeBootId(uint32_t bootCount, bool deepSleepWake) {
+    if (!deepSleepWake) {
+        g_retainedTimeSession = {bootCount, 0};
+        // Preserve existing cold-boot IDs in the lower half of the ID space.
+        return bootCount > 0 && bootCount < kDeepSleepBootIdBit
+                   ? bootCount : Esp32BaseTime::UNKNOWN_BOOT_ID;
+    }
+    if (bootCount == 0 || bootCount > kMaxDeepSleepBootCount ||
+        g_retainedTimeSession.bootCount != bootCount ||
+        g_retainedTimeSession.wakeSequence >= kMaxWakeSequence) {
+        return Esp32BaseTime::UNKNOWN_BOOT_ID;
+    }
+    ++g_retainedTimeSession.wakeSequence;
+    return kDeepSleepBootIdBit | (bootCount << kWakeSequenceBits) |
+           g_retainedTimeSession.wakeSequence;
+}
 
 uint32_t timeCurrentUptimeSec() {
     return static_cast<uint32_t>(esp_timer_get_time() / 1000000LL);
@@ -73,16 +112,15 @@ bool Esp32BaseTime::initBootSession() {
         return true;
     }
 #if defined(ESP32BASE_TIME_NATIVE_TEST)
-    g_bootId = 1;
+    g_bootId = timeBootId(g_nativePersistentBootCount, g_nativeDeepSleepWake);
 #else
-    g_bootId = Esp32BaseSystem::bootCount();
+    g_bootId = timeBootId(esp32base_internal::persistentBootCount(),
+                          esp_reset_reason() == ESP_RST_DEEPSLEEP);
 #endif
-    if (g_bootId == 0) {
-        g_bootId = 1;
-    }
     g_bootSessionReady = true;
-    ESP32BASE_LOG_I("time", "time_boot_session boot_id=%lu source=boot_count",
-                    static_cast<unsigned long>(g_bootId));
+    ESP32BASE_LOG_I("time", "time_boot_session boot_id=%lu source=%s",
+                    static_cast<unsigned long>(g_bootId),
+                    g_bootId == UNKNOWN_BOOT_ID ? "unknown" : "boot_session");
     return true;
 }
 
@@ -90,7 +128,7 @@ Esp32BaseTime::Snapshot Esp32BaseTime::snapshot() {
     Snapshot value = {};
     value.source = g_source;
     value.uptimeSec = timeCurrentUptimeSec();
-    value.bootId = g_bootId ? g_bootId : 1;
+    value.bootId = g_bootId ? g_bootId : UNKNOWN_BOOT_ID;
     // UTC follows the system clock, including subsequent SNTP corrections.
     // Uptime remains monotonic and is never derived from wall-clock time.
 #if defined(ESP32BASE_TIME_NATIVE_TEST)
@@ -155,7 +193,7 @@ bool Esp32BaseTime::resolveCurrentBootEvent(uint32_t bootId, uint32_t uptimeSec,
     }
     *epochSec = 0;
     const Snapshot s = snapshot();
-    if (!s.synced || bootId == 0 || bootId != s.bootId || s.bootStartEpochSec == 0) {
+    if (!s.synced || bootId == 0 || bootId == UNKNOWN_BOOT_ID || bootId != s.bootId || s.bootStartEpochSec == 0) {
         return false;
     }
     if (uptimeSec > UINT32_MAX - s.bootStartEpochSec) {
@@ -203,7 +241,9 @@ uint32_t timeNativeLastSystemEpoch() {
     return g_lastSystemEpoch;
 }
 
-void timeNativeReset() {
+void timeNativeReset(uint32_t persistentBootCount, bool deepSleepWake) {
+    g_nativePersistentBootCount = persistentBootCount;
+    g_nativeDeepSleepWake = deepSleepWake;
     g_bootSessionReady = false;
     g_bootId = 0;
     g_bootStartEpochSec = 0;

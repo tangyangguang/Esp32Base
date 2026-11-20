@@ -60,6 +60,40 @@ void test_time_defaults_to_uptime_without_real_time() {
     TEST_ASSERT_EQUAL_UINT32(0, snap.bootStartEpochSec);
 }
 
+void test_deep_sleep_sessions_reject_older_relative_timestamps() {
+    resetTimeHarness();
+    TEST_ASSERT_TRUE(Esp32BaseTime::initBootSession());
+    const uint32_t coldBoot = Esp32BaseTime::snapshot().bootId;
+    esp32base_internal::timeNativeReset(coldBoot, true);
+    TEST_ASSERT_TRUE(Esp32BaseTime::initBootSession());
+    const uint32_t firstWake = Esp32BaseTime::snapshot().bootId;
+    esp32base_internal::timeNativeReset(coldBoot, true);
+    g_nativeEspTimerUs = 10LL * 1000000;
+    TEST_ASSERT_TRUE(esp32base_internal::timeAcceptNtpEpoch(1700000100UL));
+    const uint32_t secondWake = Esp32BaseTime::snapshot().bootId;
+
+    TEST_ASSERT_NOT_EQUAL(coldBoot, firstWake);
+    TEST_ASSERT_NOT_EQUAL(firstWake, secondWake);
+    TEST_ASSERT_NOT_EQUAL(Esp32BaseTime::UNKNOWN_BOOT_ID, secondWake);
+    uint32_t epoch = 0;
+    TEST_ASSERT_FALSE(Esp32BaseTime::resolveCurrentBootEvent(coldBoot, 2, &epoch));
+    TEST_ASSERT_FALSE(Esp32BaseTime::resolveCurrentBootEvent(firstWake, 2, &epoch));
+    TEST_ASSERT_TRUE(Esp32BaseTime::resolveCurrentBootEvent(secondWake, 2, &epoch));
+    TEST_ASSERT_EQUAL_UINT32(1700000092UL, epoch);
+}
+
+void test_missing_retained_session_preserves_wall_time_without_guessing_identity() {
+    resetTimeHarness();
+    TEST_ASSERT_TRUE(Esp32BaseTime::initBootSession());
+    esp32base_internal::timeNativeReset(2, true);
+    TEST_ASSERT_TRUE(esp32base_internal::timeAcceptRtcEpoch(1700000100UL));
+    const auto current = Esp32BaseTime::snapshot();
+    TEST_ASSERT_EQUAL_UINT32(Esp32BaseTime::UNKNOWN_BOOT_ID, current.bootId);
+    TEST_ASSERT_EQUAL_UINT32(1700000100UL, current.epochSec);
+    uint32_t epoch = 0;
+    TEST_ASSERT_FALSE(Esp32BaseTime::resolveCurrentBootEvent(current.bootId, 0, &epoch));
+}
+
 void test_rtc_time_establishes_boot_mapping() {
     resetTimeHarness();
     g_nativeEspTimerUs = 5LL * 1000000LL;
@@ -278,6 +312,8 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_system_clock_corrections_do_not_change_uptime);
     RUN_TEST(test_time_defaults_to_uptime_without_real_time);
+    RUN_TEST(test_deep_sleep_sessions_reject_older_relative_timestamps);
+    RUN_TEST(test_missing_retained_session_preserves_wall_time_without_guessing_identity);
     RUN_TEST(test_rtc_time_establishes_boot_mapping);
     RUN_TEST(test_time_format_uses_configured_offset);
     RUN_TEST(test_ntp_overrides_rtc_time);

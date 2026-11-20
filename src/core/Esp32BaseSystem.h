@@ -8,6 +8,7 @@ using PreLifecycleHook = void (*)();
 bool registerPreRestartHook(PreLifecycleHook hook);
 bool registerPreSleepHook(PreLifecycleHook hook);
 void runPreSleepHooks();
+uint32_t persistentBootCount();
 }
 
 class Esp32BaseSystem {

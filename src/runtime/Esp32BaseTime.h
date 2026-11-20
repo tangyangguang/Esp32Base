@@ -6,6 +6,9 @@
 
 class Esp32BaseTime {
 public:
+    // Storage can preserve relative timing even when session identity is unknown.
+    static constexpr uint32_t UNKNOWN_BOOT_ID = UINT32_MAX;
+
     enum Source : uint8_t {
         SOURCE_UPTIME = 0,
         SOURCE_RTC = 1,

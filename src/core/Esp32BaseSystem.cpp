@@ -4,6 +4,7 @@
 #include "Esp32BaseLog.h"
 #include "Esp32BaseResetReason.h"
 #include "Esp32BaseUtil.h"
+#include "internal/Esp32BaseConfigInternal.h"
 
 #include <Preferences.h>
 #include <esp_timer.h>
@@ -13,6 +14,7 @@
 namespace {
 bool g_ready = false;
 uint32_t g_bootCount = 0;
+bool g_bootCountPersisted = false;
 uint8_t g_restartLogCount = 0;
 
 constexpr uint8_t RESTART_LOG_CAPACITY = 4;
@@ -57,19 +59,25 @@ bool shouldIncrementBootCount(esp_reset_reason_t resetReason) {
 }
 
 bool Esp32BaseSystem::begin() {
-    Preferences prefs;
-    if (prefs.begin("eb_sys", false)) {
-        const uint32_t previousBootCount = prefs.getUInt("boot_cnt", 0);
-        const esp_reset_reason_t resetReason = esp_reset_reason();
-        const bool incrementBootCount = shouldIncrementBootCount(resetReason);
-        g_bootCount = incrementBootCount ? previousBootCount + 1U : previousBootCount;
-        if (incrementBootCount && prefs.putUInt("boot_cnt", g_bootCount) == 0) {
-            ESP32BASE_LOG_W("system", "boot_count save failed");
-        }
-        prefs.end();
+    uint32_t previousBootCount = 0;
+    const auto readResult = esp32base_internal::readConfigUInt32("eb_sys", "boot_cnt", previousBootCount);
+    g_bootCount = 0;
+    g_bootCountPersisted = false;
+    if (readResult == esp32base_internal::ConfigUInt32ReadResult::Error) {
+        ESP32BASE_LOG_W("system", "boot_count read failed");
     } else {
-        g_bootCount = 0;
-        ESP32BASE_LOG_W("system", "boot_count storage unavailable");
+        g_bootCount = previousBootCount;
+        if (!shouldIncrementBootCount(esp_reset_reason())) {
+            g_bootCountPersisted = previousBootCount != 0;
+        } else if (previousBootCount < UINT32_MAX) {
+            ++g_bootCount;
+            Preferences prefs;
+            if (prefs.begin("eb_sys", false)) {
+                g_bootCountPersisted = prefs.putUInt("boot_cnt", g_bootCount) > 0;
+                prefs.end();
+            }
+            if (!g_bootCountPersisted) ESP32BASE_LOG_W("system", "boot_count save failed");
+        }
     }
     g_restartLogCount = static_cast<uint8_t>(Esp32BaseConfig::getInt("eb_sys", "rst_cnt", 0));
     g_ready = true;
@@ -143,6 +151,10 @@ void Esp32BaseSystem::restart(const char* reason) {
 }
 
 namespace esp32base_internal {
+
+uint32_t persistentBootCount() {
+    return g_bootCountPersisted ? g_bootCount : 0;
+}
 
 bool registerPreRestartHook(PreLifecycleHook hook) {
     return registerLifecycleHook(g_preRestartHooks, hook);

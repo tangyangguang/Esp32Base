@@ -975,7 +975,7 @@ void Esp32BaseRecordStore::recalculateRuntimeCounts() {
 bool Esp32BaseRecordStore::captureStartTime(RecordStartTime& startTime) const {
     if (!isReady()) return false;
     const Esp32BaseTime::Snapshot now = Esp32BaseTime::snapshot();
-    if (now.bootId == 0) return false;
+    if (now.bootId == 0 || now.bootId == Esp32BaseTime::UNKNOWN_BOOT_ID) return false;
     startTime.bootId = now.bootId;
     startTime.uptimeSec = now.uptimeSec;
     return true;
@@ -989,7 +989,8 @@ bool Esp32BaseRecordStore::appendCompleted(const RecordStartTime& startTime,
                                            const uint8_t* payload,
                                            size_t payloadSizeBytes) {
     const Esp32BaseTime::Snapshot now = Esp32BaseTime::snapshot();
-    if (startTime.bootId == 0 || startTime.bootId != now.bootId || startTime.uptimeSec > now.uptimeSec) {
+    if (startTime.bootId == 0 || startTime.bootId == Esp32BaseTime::UNKNOWN_BOOT_ID ||
+        startTime.bootId != now.bootId || startTime.uptimeSec > now.uptimeSec) {
         error_ = StoreError::InvalidStartTime;
         return false;
     }
@@ -1166,7 +1167,11 @@ bool Esp32BaseRecordStore::createSegmentWithRecord(const uint8_t* metadata,
 bool Esp32BaseRecordStore::appendWithDuration(uint32_t durationSec,
                                               const uint8_t* payload, size_t payloadSizeBytes) {
     const auto now = Esp32BaseTime::snapshot();
-    RecordTiming timing{now.synced ? now.epochSec : 0, now.bootId, now.uptimeSec, durationSec};
+    RecordTiming timing;
+    timing.completedEpochSec = now.synced ? now.epochSec : 0;
+    timing.completedBootId = now.bootId;
+    timing.completedUptimeSec = now.uptimeSec;
+    timing.durationSec = durationSec;
     return appendRecorded(timing, payload, payloadSizeBytes);
 }
 
