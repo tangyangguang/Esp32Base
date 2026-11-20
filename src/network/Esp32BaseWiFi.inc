@@ -283,16 +283,15 @@ void loadStaSafeBootState() {
 }
 
 bool persistBoolIfNonDefault(const char* key, bool value) {
-    const bool stored = Esp32BaseConfig::getBool(WIFI_NS, key, false);
-    if (!value && !stored) {
+    // The setter already compares non-default values against NVS.
+    if (!value && !Esp32BaseConfig::getBool(WIFI_NS, key, false)) {
         return true;
     }
     return Esp32BaseConfig::setBool(WIFI_NS, key, value);
 }
 
 bool persistIntIfNonDefault(const char* key, uint8_t value) {
-    const int32_t stored = Esp32BaseConfig::getInt(WIFI_NS, key, 0);
-    if (value == 0 && stored == 0) {
+    if (value == 0 && Esp32BaseConfig::getInt(WIFI_NS, key, 0) == 0) {
         return true;
     }
     return Esp32BaseConfig::setInt(WIFI_NS, key, value);
