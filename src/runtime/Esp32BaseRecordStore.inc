@@ -981,6 +981,12 @@ bool Esp32BaseRecordStore::captureStartTime(RecordStartTime& startTime) const {
     return true;
 }
 
+bool Esp32BaseRecordStore::appendPayload(const uint8_t* payload, size_t payloadSizeBytes) {
+    RecordTiming timing;
+    timing.completedBootId = Esp32BaseTime::UNKNOWN_BOOT_ID;
+    return appendRecorded(timing, payload, payloadSizeBytes);
+}
+
 bool Esp32BaseRecordStore::appendInstant(const uint8_t* payload, size_t payloadSizeBytes) {
     return appendWithDuration(0, payload, payloadSizeBytes);
 }
@@ -1430,6 +1436,7 @@ bool Esp32BaseRecordStore::readStatus(StoreStatus& status) const {
     status.retentionPolicy = retentionPolicy_;
     status.releasedThroughRecordId = releasedThroughRecordId_;
     status.checkpointedReleaseRecordId = checkpointedReleaseRecordId_;
+    status.payloadSizeBytes = payloadSizeBytes_;
     status.slotSizeBytes = slotSizeBytes_;
     status.segmentCount = segmentCount_;
     status.segmentFileLimitBytes = segmentFileLimitBytes_;

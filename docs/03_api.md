@@ -292,6 +292,7 @@ public:
     bool reload();
 
     bool captureStartTime(RecordStartTime&);
+    bool appendPayload(const uint8_t* payload, size_t payloadBytes);
     bool appendInstant(const uint8_t* payload, size_t payloadBytes);
     bool appendCompleted(const RecordStartTime&, const uint8_t* payload, size_t payloadBytes);
 
@@ -311,6 +312,7 @@ public:
 
 时间约定：
 
+- `appendPayload()` 按实例配置的固定长度追加原始载荷，时间标记为未知。应用决定数值、状态、事件和时间是否需要编码到载荷中。
 - `appendInstant()` 自动保存完成快照，`durationSec=0`。
 - 实际业务动作开始时调用 `captureStartTime()`，动作得到正常或异常结果后调用 `appendCompleted()`。
 - 开始和完成必须属于同一个已知会话。无法建立会话身份时，依赖 `captureStartTime()` 的动作准备也会收到失败结果。
@@ -333,7 +335,7 @@ ID和轮换：
 - 写入或写后验证失败进入 `WriteFault`，已有记录仍可读取；应用可在排除原因后显式 `reload()`。
 - 双控制头无效、定义不匹配、段范围重叠或目录结构未知进入 `StructuralFault`，不自动清空。
 - `minimumFileSystemFreeBytes` 在创建和追加前保护业务指定的LittleFS余量；0表示不附加该限制。
-- `StoreStatus` 返回状态、错误、记录数、估算容量、损坏数、最早/最新/下一个ID、槽位大小、段数、段上限、当前/最大逻辑存储字节以及LittleFS总量/使用量/剩余量。
+- `StoreStatus` 返回状态、错误、记录数、估算容量、损坏数、最早/最新/下一个ID、载荷字节数 `payloadSizeBytes`、含容器开销的槽位大小、段数、段上限、当前/最大逻辑存储字节以及LittleFS总量/使用量/剩余量。
 - `clear()` 先通过双控制头提交新的可见边界，再尽力删除旧段；删除失败也不会让旧记录重新可见。它不是安全擦除，调用方必须先取得用户明确确认。
 
 RecordStore构造函数不访问FS，也不会自动登记到Storage。业务在 `Esp32Base::begin()` 成功后调用各实例的 `begin()`；同一路径只能有一个活动实例。API不提供mutex，同一Store的begin/reload/append/read/release/checkpoint/clear必须由业务串行调用，最简单的做法是集中在同一loop/system task；业务也可以使用自己的等效串行化机制。读取回调中的payload只在本次回调期间有效，且不得在回调中重入同一Store。

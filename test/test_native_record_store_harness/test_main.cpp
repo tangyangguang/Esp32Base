@@ -419,6 +419,28 @@ void test_smaller_budget_removes_oversized_old_segment_and_resets_visible_range(
     TEST_ASSERT_EQUAL_UINT32(128, status.currentStoreBytes);
 }
 
+void test_opaque_payload_survives_reload_without_implicit_time() {
+    Esp32BaseRecordStore store;
+    g_time.synced = true;
+    g_time.epochSec = 1700000120UL;
+    TEST_ASSERT_TRUE(store.begin(definition()));
+    uint8_t bytes[8];
+    payload(bytes, 42);
+    TEST_ASSERT_TRUE(store.appendPayload(bytes, sizeof(bytes)));
+    TEST_ASSERT_TRUE(store.reload());
+    Esp32BaseRecordStore::StoreStatus status;
+    TEST_ASSERT_TRUE(store.readStatus(status));
+    TEST_ASSERT_EQUAL_UINT32(sizeof(bytes), status.payloadSizeBytes);
+    Esp32BaseRecordStore::RecordMetadata metadata;
+    uint8_t recovered[sizeof(bytes)] = {};
+    TEST_ASSERT_EQUAL(Esp32BaseRecordStore::RecordReadResult::Found,
+                      store.readById(1, recovered, sizeof(recovered), metadata));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(bytes, recovered, sizeof(bytes));
+    TEST_ASSERT_EQUAL_UINT32(0, metadata.timing.completedEpochSec);
+    TEST_ASSERT_EQUAL_UINT32(0, metadata.timing.completedUptimeSec);
+    TEST_ASSERT_EQUAL_UINT32(Esp32BaseTime::UNKNOWN_BOOT_ID, metadata.timing.completedBootId);
+}
+
 void test_unknown_boot_identity_keeps_records_but_refuses_relative_task_timing() {
     Esp32BaseRecordStore store;
     TEST_ASSERT_TRUE(store.begin(definition()));
@@ -1269,6 +1291,7 @@ int main(int argc, char** argv) {
     RUN_TEST(test_create_calculates_capacity_and_store_budget);
     RUN_TEST(test_segment_rotation_reads_latest_first);
     RUN_TEST(test_smaller_budget_removes_oversized_old_segment_and_resets_visible_range);
+    RUN_TEST(test_opaque_payload_survives_reload_without_implicit_time);
     RUN_TEST(test_unknown_boot_identity_keeps_records_but_refuses_relative_task_timing);
     RUN_TEST(test_completed_record_uses_duration_and_resolves_time);
     RUN_TEST(test_corrupt_record_is_skipped_and_reported);

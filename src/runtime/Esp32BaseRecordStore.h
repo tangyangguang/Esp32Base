@@ -105,6 +105,7 @@ public:
         RetentionPolicy retentionPolicy = RetentionPolicy::RotateOldest;
         uint32_t releasedThroughRecordId = 0;
         uint32_t checkpointedReleaseRecordId = 0;
+        uint32_t payloadSizeBytes = 0;
         uint32_t slotSizeBytes = 0;
         uint32_t segmentCount = 0;
         uint32_t segmentFileLimitBytes = 0;
@@ -126,6 +127,7 @@ public:
     bool captureStartTime(RecordStartTime& startTime) const;
     // A failed append may have committed before cleanup failed; reload and inspect
     // the tail before retrying. Protected rotation preserves the last complete fact.
+    bool appendPayload(const uint8_t* payload, size_t payloadSizeBytes);
     bool appendInstant(const uint8_t* payload, size_t payloadSizeBytes);
     bool appendCompleted(const RecordStartTime& startTime,
                          const uint8_t* payload,

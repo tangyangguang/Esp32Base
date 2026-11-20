@@ -23,6 +23,8 @@
 - 可选 `minimumFileSystemFreeBytes`；
 - `retentionPolicy`：普通历史默认 `RotateOldest`，可靠消费选 `PreserveUnreleased`。
 
+仅需要循环保存值或应用自编码数据时使用 `appendPayload()`，其容器时间字段为未知。调用方可从 `StoreStatus.payloadSizeBytes` 直接获取载荷长度。
+
 每条记录由20字节公共元数据、固定payload和4字节CRC32组成，因此槽位大小为 `payloadSizeBytes + 24`。公共元数据保存32位记录ID、完成时间、boot ID、uptime和持续时间。应用不得直接保存含指针、`String`、编译器padding或平台相关布局的对象。
 
 每个版本目录为：
