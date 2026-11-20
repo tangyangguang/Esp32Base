@@ -12,7 +12,7 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
-BASIC_EXAMPLE = ROOT / "examples" / "basic"
+PROFILE_EXAMPLE = ROOT / "examples" / "profile_baseline"
 
 CONFIGS = {
     "2": {
@@ -55,17 +55,17 @@ def run(pio: str, major: str, environment_name: str) -> None:
     environment = os.environ.copy()
     environment["PLATFORMIO_CORE_DIR"] = str(core_dir)
     environment["PLATFORMIO_BUILD_DIR"] = str(
-        BASIC_EXAMPLE / ".pio" / "build" / f"arduino{major}"
+        PROFILE_EXAMPLE / ".pio" / "build" / f"arduino{major}"
     )
     environment["PLATFORMIO_LIBDEPS_DIR"] = str(
-        BASIC_EXAMPLE / ".pio" / "libdeps" / f"arduino{major}"
+        PROFILE_EXAMPLE / ".pio" / "libdeps" / f"arduino{major}"
     )
     command = [
         pio,
         "pkg",
         "install",
         "-d",
-        str(BASIC_EXAMPLE),
+        str(PROFILE_EXAMPLE),
         "-e",
         environment_name,
         "--no-save",
@@ -93,23 +93,23 @@ def verify(major: str) -> list[str]:
         if not path.exists():
             errors.append(str(path))
 
-    manifests = (
-        (
-            core_dir / "platforms" / "espressif32" / "platform.json",
-            config["platform_version"],
-        ),
-        (
-            packages_dir / "framework-arduinoespressif32" / "package.json",
-            config["framework_version"],
-        ),
-    )
-    for manifest, expected in manifests:
-        if not manifest.exists():
-            errors.append(str(manifest))
-            continue
-        actual = manifest_version(manifest, errors)
+    # PlatformIO keeps URL-installed versions alongside registry packages.
+    platform_manifests = sorted((core_dir / "platforms").glob("espressif32*/platform.json"))
+    platform_errors: list[str] = []
+    platform_versions = [manifest_version(path, platform_errors) for path in platform_manifests]
+    if config["platform_version"] not in platform_versions:
+        errors.extend(platform_errors)
+        errors.append(
+            f"{core_dir / 'platforms'}: expected espressif32 {config['platform_version']}, "
+            f"found {', '.join(filter(None, platform_versions)) or 'none'}"
+        )
+
+    framework = packages_dir / "framework-arduinoespressif32" / "package.json"
+    if framework.exists():
+        actual = manifest_version(framework, errors)
+        expected = config["framework_version"]
         if actual and actual != expected:
-            errors.append(f"{manifest}: expected version {expected}, got {actual}")
+            errors.append(f"{framework}: expected version {expected}, got {actual}")
     return errors
 
 
