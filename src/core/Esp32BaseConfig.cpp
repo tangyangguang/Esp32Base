@@ -425,8 +425,10 @@ bool flushIndex(uint8_t index) {
     PendingItem& item = g_pending[index];
     if (!writePending(item)) {
         item.dueMs = millis() + CONFIG_FAILED_WRITE_RETRY_MS;
+        if (!item.retrying) {
+            ESP32BASE_LOG_E("config", "deferred flush failed: %s.%s", item.ns, item.key);
+        }
         item.retrying = true;
-        ESP32BASE_LOG_E("config", "deferred flush failed: %s.%s", item.ns, item.key);
         return false;
     }
     clearPendingItem(item);

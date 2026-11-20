@@ -238,6 +238,14 @@ void test_failed_deferred_write_backs_off_without_blocking_other_keys() {
     TEST_ASSERT_TRUE(Esp32BaseConfig::setIntDeferred("app_cfg", "blocked", 7, 0));
     TEST_ASSERT_TRUE(Esp32BaseConfig::setIntDeferred("app_other", "saved", 8, 0));
     native_nvs::openFailureNamespace() = "app_cfg";
+    static unsigned deferredWriteErrors;
+    deferredWriteErrors = 0;
+    Esp32BaseLog::setSink([](Esp32BaseLog::Level level, const char* tag, const char* message) {
+        if (level == Esp32BaseLog::ERROR && strcmp(tag, "config") == 0 &&
+            strstr(message, "deferred flush failed")) {
+            ++deferredWriteErrors;
+        }
+    });
 
     // Allow both slots one chance regardless of the previous round-robin cursor.
     Esp32BaseConfig::handle();
@@ -253,6 +261,8 @@ void test_failed_deferred_write_backs_off_without_blocking_other_keys() {
     ++g_nativeMillis;
     Esp32BaseConfig::handle();
     TEST_ASSERT_EQUAL_UINT(2, native_nvs::writeOpenFailureCount());
+    Esp32BaseLog::setSink(nullptr);
+    TEST_ASSERT_EQUAL_UINT(1, deferredWriteErrors);
 
     native_nvs::openFailureNamespace().clear();
     TEST_ASSERT_TRUE(Esp32BaseConfig::flushAll());
