@@ -45,7 +45,7 @@
 
 必须通过：
 
-- `platformio pkg pack .` 成功。
+- 从拟发布的 Git 提交导出干净源码目录，在该目录执行 `platformio pkg pack .`。检查包中包含源码、示例和已生成的页面资源，并排除构建缓存、隔离工具链和本地私有目录。
 - 发布包包含 `LICENSE`、可选模块和 Web 运行所需源码。
 - 发布包包含推荐分区表：`partitions/esp32-4mb-ota-balanced.csv`、`partitions/esp32-c3-4mb-ota-balanced.csv`、`partitions/esp32-s3-8mb-ota-balanced.csv`。
 - 推荐分区表的 `app0` 偏移必须和 PlatformIO / Arduino 上传地址一致；默认应为 `0x10000`。
