@@ -79,7 +79,7 @@ Storage协调层固定保存最多8个Store指针、合计预算和少量状态�
 
 RecordStore逻辑占用为 `128字节控制文件 + 各段32字节段头 + 记录数 × (payloadSizeBytes + 24)`。分段按预算和槽位自适应选择8/16/32/64 KiB级别，常见32～512 KiB Store通常维持不超过16个段文件。
 
-Conditions默认关闭，仅在 `ESP32BASE_ENABLE_CONDITIONS=1` 时编译。库内常驻活动ID位图、已登记ID位图和少量加载状态；应用每实际条件长期持有一个不动态分配的 `ConditionTracker`。NVS只保存 `eb_conditions.active_bits` 一个 `uint32_t`。普通观察、确认等待、Unknown和状态不变不写NVS或LittleFS；确认转换只更新该整数，Conditions本身不保存历史。
+Conditions 默认关闭，仅在 `ESP32BASE_ENABLE_CONDITIONS=1` 时编译。库内常驻活动、已登记、已知三个 ID 位图和少量运行状态；应用每个条件长期持有一个无动态分配的 `ConditionTracker`。观察和确认只更新 RAM。
 
 ### 3.7 Health
 

@@ -98,7 +98,7 @@ build_flags =
 - `TIME` 在启用 NTP、RTC、Record Store、Web或MQTT时默认开启；
 - `MQTT` 需要 `WIFI + TIME`，MQTTS运行时还要求NTP来源；
 - `FILELOG` 需要 `FS`，启用FS时默认开启FileLog；
-- `RECORD_STORE` 需要 `FS + TIME`；Conditions使用NVS，不依赖FS或RecordStore；
+- `RECORD_STORE` 需要 `FS + TIME`；Conditions只使用 RAM，与 NVS、FS 和 RecordStore 独立；
 - `APP_CONFIG` 需要 `WEB`；
 - `RS485_PORT` 无内部硬依赖。
 

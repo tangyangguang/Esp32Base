@@ -92,7 +92,7 @@ build_flags =
   -D ESP32BASE_ENABLE_CONDITIONS=1
 ```
 
-应用长期持有 `ConditionTracker(conditionId, activationMs, recoveryMs)`，周期调用 `observe()`。`conditionId` 固定为1～32并持久化在 `eb_conditions.active_bits` 单个NVS位图中；Unknown会取消尚未确认的转换。只有NVS提交成功才返回 `Activated` 或 `Recovered`，应用可在收到这两个结果后自行决定是否向紧凑审计Store追加业务记录。Conditions只保存当前活动集合，没有LittleFS历史、内置历史页面或隐式业务Schema。
+应用长期持有 `ConditionTracker(conditionId, activationMs, recoveryMs)`，周期调用 `observe()`。`conditionId` 固定为 1～32。当前状态和确认计时只保存在 RAM，重启后需要重新观察；Unknown 会取消尚未确认的转换。收到 `Activated` 或 `Recovered` 后，应用按需用同一个 RecordStore 模型追加审计历史。
 
 | 能力 | 职责 |
 | --- | --- |

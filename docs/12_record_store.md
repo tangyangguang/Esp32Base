@@ -4,11 +4,11 @@
 
 ## 1. 分层
 
-持久化分为三层：
+存储和观察职责如下。
 
 1. `Esp32BaseStorage`：协调LittleFS访问、容量、受管路径、格式化恢复和OTA写暂停；不理解业务Schema。
 2. 多个独立 `Esp32BaseRecordStore`：每种主要业务事实一个固定payload Store；互不混存、互不建立全局索引。
-3. `Esp32BaseConditions`：用NVS位图保存最多32个持续异常的当前活动状态；不保存历史。
+3. `Esp32BaseConditions`：在 RAM 中维护最多 32 个持续异常的观察状态和确认过程。
 
 `Esp32BaseFileLog` 仍是独立技术日志引擎。它不进入业务Store、不作为业务记录上传，也不由Conditions替代。
 
@@ -100,23 +100,15 @@ const bool registered = Esp32BaseStorage::registerRecordStore(wateringStore);
 
 ## 7. Conditions 与审计历史
 
-`Esp32BaseConditions` 只保存 `eb_conditions.active_bits` 当前活动位图。应用长期持有一个 `ConditionTracker`，通过激活/恢复确认过滤瞬态；Unknown取消未完成确认。只有NVS提交成功才返回 `Activated` 或 `Recovered`。
+`Esp32BaseConditions` 在 RAM 中维护本轮观察结果。应用长期持有一个 `ConditionTracker`，通过激活和恢复确认过滤瞬态。Unknown 取消未完成的确认，重启后须重新观察。
 
-如果产品需要追溯异常发生/恢复，应用在收到成功转换结果后，把紧凑事实写入独立审计Store。这样当前状态和历史事实职责清楚：
-
-- NVS位图负责重启后立即知道哪些条件仍活动；
-- 审计Store负责可选历史；
-- 主业务Store负责完整业务结果；
-- FileLog负责技术原因。
-
-基础库不再提供通用应用事件Store、事件Web页、事件JSON/CSV或隐式事件Schema。
+如需追溯异常发生和恢复，应用可在收到 `Activated` 或 `Recovered` 后将事实编码为固定长度载荷，追加到同一个 RecordStore 模型。审计与主业务记录可以使用不同的 Store 实例，各自配置容量和保留策略。FileLog 独立保存技术诊断。
 
 ## 8. 失败边界
 
 - 单槽CRC错误：Store进入 `Degraded`，跳过损坏槽，其他有效记录仍可读。
 - 写入或写后验证失败：进入 `WriteFault`；排除原因后显式 `reload()`。
 - 控制头、定义、段范围或目录结构故障：进入 `StructuralFault`，不自动清空。
-- Conditions NVS写失败：返回 `StateWriteFailed`，RAM活动位图不改变；应用不得把它当成成功转换写审计历史。
 - Storage预算或维护冲突：通过 `StorageError` 明确返回，不绕过协调层直接操作LittleFS。
 
 存储失败只表示历史事实未可靠提交，不应自动解释成泵阀、接触器或业务动作本身失败；反之业务动作失败也不代表存储一定失败。应用必须分别建模和报告。
