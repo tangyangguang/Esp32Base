@@ -85,6 +85,8 @@ build_flags =
   -D ESP32BASE_ENABLE_MDNS=1
 ```
 
+该组合保留 mDNS 主机名解析，只有启用 Web 的固件才注册 HTTP 服务。
+
 不为这种能力排列新增第五个 Profile。
 
 ## 5. 能力依赖
