@@ -35,6 +35,11 @@ inline unsigned& writeCount() {
     return count;
 }
 
+inline unsigned& writeOpenFailureCount() {
+    static unsigned count = 0;
+    return count;
+}
+
 inline std::string& openFailureNamespace() {
     static std::string value;
     return value;
@@ -53,6 +58,7 @@ inline std::string& stringReadFailureKey() {
 inline void reset() {
     store().clear();
     writeCount() = 0;
+    writeOpenFailureCount() = 0;
     openFailureNamespace().clear();
     stringReadFailureNamespace().clear();
     stringReadFailureKey().clear();
@@ -83,6 +89,10 @@ class Preferences {
 public:
     bool begin(const char* ns, bool readOnly = false) {
         if (!ns || ns[0] == '\0') {
+            return false;
+        }
+        if (!readOnly && native_nvs::openFailureNamespace() == ns) {
+            ++native_nvs::writeOpenFailureCount();
             return false;
         }
         if (readOnly && !native_nvs::namespaceExists(ns)) {

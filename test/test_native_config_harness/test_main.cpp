@@ -158,6 +158,34 @@ void test_deferred_int_same_pending_value_does_not_extend_due_time() {
     TEST_ASSERT_EQUAL_INT32(7, Esp32BaseConfig::getInt("app_cfg", "counter", 0));
 }
 
+void test_failed_deferred_write_backs_off_without_blocking_other_keys() {
+    resetConfigHarness();
+    g_nativeMillis = UINT32_MAX - 500;
+    TEST_ASSERT_TRUE(Esp32BaseConfig::setIntDeferred("app_cfg", "blocked", 7, 0));
+    TEST_ASSERT_TRUE(Esp32BaseConfig::setIntDeferred("app_other", "saved", 8, 0));
+    native_nvs::openFailureNamespace() = "app_cfg";
+
+    // Allow both slots one chance regardless of the previous round-robin cursor.
+    Esp32BaseConfig::handle();
+    Esp32BaseConfig::handle();
+    Esp32BaseConfig::handle();
+    TEST_ASSERT_EQUAL_UINT(1, native_nvs::writeOpenFailureCount());
+    TEST_ASSERT_EQUAL_INT32(8, native_nvs::findValue("app_other", "saved")->intValue);
+    TEST_ASSERT_EQUAL_UINT8(1, Esp32BaseConfig::pendingCount());
+
+    g_nativeMillis += 999;
+    Esp32BaseConfig::handle();
+    TEST_ASSERT_EQUAL_UINT(1, native_nvs::writeOpenFailureCount());
+    ++g_nativeMillis;
+    Esp32BaseConfig::handle();
+    TEST_ASSERT_EQUAL_UINT(2, native_nvs::writeOpenFailureCount());
+
+    native_nvs::openFailureNamespace().clear();
+    TEST_ASSERT_TRUE(Esp32BaseConfig::flushAll());
+    TEST_ASSERT_EQUAL_INT32(7, native_nvs::findValue("app_cfg", "blocked")->intValue);
+    TEST_ASSERT_EQUAL_UINT8(0, Esp32BaseConfig::pendingCount());
+}
+
 void test_deferred_bool_same_pending_value_does_not_extend_due_time() {
     resetConfigHarness();
 
@@ -332,6 +360,7 @@ int main(int, char**) {
     RUN_TEST(test_string_compare_failure_does_not_write_or_enqueue);
     RUN_TEST(test_string_write_repairs_wrong_nvs_type);
     RUN_TEST(test_deferred_int_same_pending_value_does_not_extend_due_time);
+    RUN_TEST(test_failed_deferred_write_backs_off_without_blocking_other_keys);
     RUN_TEST(test_deferred_bool_same_pending_value_does_not_extend_due_time);
     RUN_TEST(test_deferred_string_same_pending_value_does_not_extend_due_time);
     RUN_TEST(test_internal_uint32_state_distinguishes_missing_and_preserves_all_bits);

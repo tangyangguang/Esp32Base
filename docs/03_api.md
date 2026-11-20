@@ -573,6 +573,8 @@ blob / POD 语义：
 - `setPod()` / `getPod()` / `setPodDeferred()` 是 blob API 的模板薄封装，只接受 trivially copyable 且 standard-layout 的固定布局结构；不要保存含指针、虚函数、`String`、容器或跨固件版本布局不稳定的类型。
 - 如果 POD 结构未来需要改变布局，业务应自己在结构中放 `version` 字段并按应用策略迁移；Config 不替业务解释 blob 内容。
 
+每轮 `handle()` 最多尝试一个到期项，按槽轮转。失败的值留在 RAM 中，后台至少间隔 1 秒重试该项，其他到期项可继续保存。显式 `flushNextForced()` 和 `flushAll()` 仍可立即尝试。
+
 POD 元数据示例：
 
 ```cpp

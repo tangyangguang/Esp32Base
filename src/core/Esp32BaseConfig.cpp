@@ -12,6 +12,7 @@
 
 namespace {
 constexpr size_t CONFIG_STRING_MAX_VISIBLE_LEN = 3999;
+constexpr uint32_t CONFIG_FAILED_WRITE_RETRY_MS = 1000;
 
 enum PendingType : uint8_t {
     PENDING_EMPTY = 0,
@@ -30,6 +31,7 @@ struct PendingItem {
     size_t blobLen;
     int32_t intValue;
     bool boolValue;
+    bool retrying;
     uint32_t dueMs;
 };
 
@@ -38,6 +40,7 @@ bool g_paused = false;
 bool g_auditEnabled = false;
 bool g_readAuditEnabled = false;
 PendingItem g_pending[ESP32BASE_CONFIG_PENDING_MAX];
+uint8_t g_nextDueSlot = 0;
 uint8_t g_blobScratch[Esp32BaseConfig::CONFIG_BLOB_MAX_LEN];
 
 bool validName(const char* value) {
@@ -345,6 +348,7 @@ void clearPendingItem(PendingItem& item) {
     clearPendingString(item);
     clearPendingBlob(item);
     item.type = PENDING_EMPTY;
+    item.retrying = false;
     item.ns[0] = '\0';
     item.key[0] = '\0';
 }
@@ -405,15 +409,27 @@ bool writePending(PendingItem& item) {
     return ok;
 }
 
+void schedulePending(PendingItem& item, uint32_t delayMs) {
+    const uint32_t now = millis();
+    if (item.retrying) {
+        const int32_t remaining = static_cast<int32_t>(item.dueMs - now);
+        if (remaining > 0 && delayMs < static_cast<uint32_t>(remaining)) return;
+    }
+    item.dueMs = now + delayMs;
+}
+
 bool flushIndex(uint8_t index) {
     if (index >= ESP32BASE_CONFIG_PENDING_MAX || g_pending[index].type == PENDING_EMPTY) {
         return false;
     }
-    if (!writePending(g_pending[index])) {
-        ESP32BASE_LOG_E("config", "deferred flush failed: %s.%s", g_pending[index].ns, g_pending[index].key);
+    PendingItem& item = g_pending[index];
+    if (!writePending(item)) {
+        item.dueMs = millis() + CONFIG_FAILED_WRITE_RETRY_MS;
+        item.retrying = true;
+        ESP32BASE_LOG_E("config", "deferred flush failed: %s.%s", item.ns, item.key);
         return false;
     }
-    clearPendingItem(g_pending[index]);
+    clearPendingItem(item);
     return true;
 }
 }
@@ -653,7 +669,7 @@ bool Esp32BaseConfig::setIntDeferred(const char* ns, const char* key, int32_t va
     clearPendingBlob(g_pending[slot]);
     g_pending[slot].type = PENDING_INT;
     g_pending[slot].intValue = value;
-    g_pending[slot].dueMs = millis() + delayMs;
+    schedulePending(g_pending[slot], delayMs);
     if (g_auditEnabled) {
         ESP32BASE_LOG_D("config", "audit op=setIntDeferred ns=%s key=%s value=%ld", ns, key, static_cast<long>(value));
     }
@@ -750,7 +766,7 @@ bool Esp32BaseConfig::setBoolDeferred(const char* ns, const char* key, bool valu
     clearPendingBlob(g_pending[slot]);
     g_pending[slot].type = PENDING_BOOL;
     g_pending[slot].boolValue = value;
-    g_pending[slot].dueMs = millis() + delayMs;
+    schedulePending(g_pending[slot], delayMs);
     if (g_auditEnabled) {
         ESP32BASE_LOG_D("config", "audit op=setBoolDeferred ns=%s key=%s value=%u", ns, key, value ? 1U : 0U);
     }
@@ -806,7 +822,7 @@ bool Esp32BaseConfig::setStrDeferred(const char* ns, const char* key, const char
     clearPendingBlob(g_pending[slot]);
     g_pending[slot].type = PENDING_STR;
     g_pending[slot].strValue = copy;
-    g_pending[slot].dueMs = millis() + delayMs;
+    schedulePending(g_pending[slot], delayMs);
     if (g_auditEnabled) {
         char lenBuf[24];
         Esp32BaseLog::formatBytes(valueLen, lenBuf, sizeof(lenBuf));
@@ -932,7 +948,7 @@ bool Esp32BaseConfig::setBlobDeferred(const char* ns, const char* key, const voi
     g_pending[slot].type = PENDING_BLOB;
     g_pending[slot].blobValue = copy;
     g_pending[slot].blobLen = len;
-    g_pending[slot].dueMs = millis() + delayMs;
+    schedulePending(g_pending[slot], delayMs);
     if (g_auditEnabled) {
         char lenBuf[24];
         Esp32BaseLog::formatBytes(len, lenBuf, sizeof(lenBuf));
@@ -947,10 +963,15 @@ bool Esp32BaseConfig::flushNextDue() {
         return false;
     }
     const uint32_t now = millis();
-    for (uint8_t i = 0; i < ESP32BASE_CONFIG_PENDING_MAX; ++i) {
-        if (g_pending[i].type != PENDING_EMPTY && static_cast<int32_t>(now - g_pending[i].dueMs) >= 0) {
-            return flushIndex(i);
+    uint8_t slot = g_nextDueSlot;
+    for (uint8_t checked = 0; checked < ESP32BASE_CONFIG_PENDING_MAX; ++checked) {
+        const PendingItem& item = g_pending[slot];
+        const uint8_t nextSlot = slot + 1 == ESP32BASE_CONFIG_PENDING_MAX ? 0 : slot + 1;
+        if (item.type != PENDING_EMPTY && static_cast<int32_t>(now - item.dueMs) >= 0) {
+            g_nextDueSlot = nextSlot;
+            return flushIndex(slot);
         }
+        slot = nextSlot;
     }
     return false;
 }
