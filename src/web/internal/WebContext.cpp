@@ -25,9 +25,9 @@ static HttpLineReadResult readHttpLine(WiFiClient& client, String& line, size_t 
     line.reserve(maxLength < 128U ? maxLength : 128U);
     const uint32_t timeoutMs =
         static_cast<uint32_t>(ESP32BASE_WEB_REQUEST_READ_TIMEOUT_SEC) * 1000UL;
-    while (true) {
+    while (millis() - requestStartedMs < timeoutMs) {
         if (!client.available()) {
-            if (!client.connected() || millis() - requestStartedMs >= timeoutMs) {
+            if (!client.connected()) {
                 return HTTP_LINE_TIMEOUT;
             }
             delay(1);
@@ -51,6 +51,7 @@ static HttpLineReadResult readHttpLine(WiFiClient& client, String& line, size_t 
             return HTTP_LINE_NO_MEMORY;
         }
     }
+    return HTTP_LINE_TIMEOUT;
 }
 
 static void rejectHttpRequest(WiFiClient& client, int status, const char* reason,
@@ -110,25 +111,9 @@ static char* readClientBytesWithTimeout(WiFiClient& client, size_t expectedLengt
     if (!buf) {
         return nullptr;
     }
-    while (dataLength < expectedLength) {
-        int tries = timeoutMs;
-        size_t newLength = 0;
-        while (!(newLength = client.available()) && tries--) {
-            delay(1);
-        }
-        if (!newLength) {
-            break;
-        }
-        const size_t remaining = expectedLength - dataLength;
-        if (newLength > remaining) {
-            newLength = remaining;
-        }
-        const size_t readLength = client.readBytes(buf + dataLength, newLength);
-        if (readLength == 0) {
-            break;
-        }
-        dataLength += readLength;
-    }
+    dataLength = readWebRequestBody(client, reinterpret_cast<uint8_t*>(buf), expectedLength,
+                                    timeoutMs, []() -> uint32_t { return millis(); },
+                                    []() { delay(1); });
     buf[dataLength] = '\0';
     return buf;
 }
@@ -494,6 +479,7 @@ bool Esp32BaseWebServer::parseRequest(WiFiClient& client) {
             }
             if (plainLength < static_cast<size_t>(_clientContentLength)) {
                 free(plainBuf);
+                if (client.connected()) rejectHttpRequest(client, 408, "Request Timeout");
                 return false;
             }
             if (_clientContentLength > 0) {

@@ -1,3 +1,4 @@
+#include "web/internal/WebClientTimeout.h"
 #include <unity.h>
 
 #include "web/Esp32BaseWeb.h"
@@ -508,6 +509,26 @@ void test_stream_body_preflight_bounds_multipart_overhead_and_fs_space() {
             0, 100U, genericLimit, overhead)));
 }
 
+void test_request_body_elapsed_budget_survives_partial_reads_and_wraparound() {
+    struct PartialClient {
+        uint32_t now = UINT32_MAX - 2U;
+        int available() const { return 1; }
+        bool connected() const { return true; }
+        int read(uint8_t* out, size_t) {
+            *out = 42;
+            now += 2;
+            return 1;
+        }
+    } client;
+    uint8_t buffer[4] = {};
+    const auto now = [&]() { return client.now; };
+    const auto idle = [&]() { ++client.now; };
+    TEST_ASSERT_EQUAL_UINT(3, esp32base_web::readWebRequestBody(client, buffer, sizeof(buffer), 5, now, idle));
+    TEST_ASSERT_EQUAL_UINT(42, buffer[2]);
+    TEST_ASSERT_EQUAL_UINT(0, buffer[3]);
+    TEST_ASSERT_EQUAL_UINT(4, esp32base_web::readWebRequestBody(client, buffer, sizeof(buffer), 10, now, idle));
+}
+
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_native_request_inputs_and_json_response);
@@ -534,5 +555,6 @@ int main(int, char**) {
     RUN_TEST(test_native_ota_preflight_rejects_missing_or_invalid_declared_size);
     RUN_TEST(test_stream_body_preflight_bounds_generic_and_raw_uploads);
     RUN_TEST(test_stream_body_preflight_bounds_multipart_overhead_and_fs_space);
+    RUN_TEST(test_request_body_elapsed_budget_survives_partial_reads_and_wraparound);
     return UNITY_END();
 }
