@@ -652,7 +652,7 @@ public:
 
 `wakeReason()` 只表示从 sleep 唤醒的来源，例如 `timer`、`ext0`、`gpio`；普通上电或普通复位没有 sleep 唤醒来源，因此返回 `undefined` 是正常状态。`wakeReasonText()` 返回对应中文说明，其中 `undefined` 对应 `非睡眠唤醒`。
 
-`restartLogCount()` 返回库维护的重启日志计数，存储在 `eb_sys.rst_cnt`，最大饱和为 255。库内部保留最近 4 条重启原因供诊断。例行深睡通过复位原因和唤醒源诊断。
+`restartLogCount()` 返回库维护的重启日志计数，返回值在 255 饱和。`eb_sys.rst_cnt` 中的内部序号仍推进，保留最近 4 条重启原因供诊断。例行深睡通过复位原因和唤醒源诊断。
 
 ## 6. Esp32BaseBus
 

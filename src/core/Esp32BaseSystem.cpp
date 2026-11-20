@@ -15,7 +15,7 @@ namespace {
 bool g_ready = false;
 uint32_t g_bootCount = 0;
 bool g_bootCountPersisted = false;
-uint8_t g_restartLogCount = 0;
+int32_t g_restartLogSequence = 0;
 
 constexpr uint8_t RESTART_LOG_CAPACITY = 4;
 constexpr uint8_t LIFECYCLE_HOOK_CAPACITY = 4;
@@ -79,7 +79,8 @@ bool Esp32BaseSystem::begin() {
             if (!g_bootCountPersisted) ESP32BASE_LOG_W("system", "boot_count save failed");
         }
     }
-    g_restartLogCount = static_cast<uint8_t>(Esp32BaseConfig::getInt("eb_sys", "rst_cnt", 0));
+    const int32_t persistedSequence = Esp32BaseConfig::getInt("eb_sys", "rst_cnt", 0);
+    g_restartLogSequence = persistedSequence > 0 ? persistedSequence : 0;
     g_ready = true;
     return true;
 }
@@ -174,19 +175,20 @@ bool Esp32BaseSystem::appendRestartLog(const char* reason) {
     char reasonCopy[64];
     esp32base_internal::copySafe(reasonCopy, sizeof(reasonCopy), reason ? reason : "restart");
 
-    const uint8_t nextCount = g_restartLogCount < 255 ? static_cast<uint8_t>(g_restartLogCount + 1U) : g_restartLogCount;
-    const uint8_t index = nextCount % RESTART_LOG_CAPACITY;
+    // INT32_MAX ends at slot 3. Resume at slot 0 while keeping the public count saturated.
+    const int32_t nextSequence = g_restartLogSequence < INT32_MAX ? g_restartLogSequence + 1 : 256;
+    const uint8_t index = static_cast<uint8_t>(nextSequence % RESTART_LOG_CAPACITY);
     char key[15];
     snprintf(key, sizeof(key), "restart_%u", static_cast<unsigned>(index));
 
-    const bool reasonOk = Esp32BaseConfig::setStr("eb_sys", key, reasonCopy);
-    const bool countOk = Esp32BaseConfig::setInt("eb_sys", "rst_cnt", nextCount);
-    if (countOk) {
-        g_restartLogCount = nextCount;
+    if (!Esp32BaseConfig::setStr("eb_sys", key, reasonCopy) ||
+        !Esp32BaseConfig::setInt("eb_sys", "rst_cnt", nextSequence)) {
+        return false;
     }
-    return reasonOk && countOk;
+    g_restartLogSequence = nextSequence;
+    return true;
 }
 
 uint8_t Esp32BaseSystem::restartLogCount() {
-    return g_restartLogCount;
+    return g_restartLogSequence < 255 ? static_cast<uint8_t>(g_restartLogSequence) : 255;
 }

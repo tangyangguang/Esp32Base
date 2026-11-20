@@ -5,9 +5,12 @@
 #include "core/internal/Esp32BaseConfigInternal.h"
 #include "network/internal/Esp32BaseRecoveryButton.h"
 #include "Preferences.h"
+#include "esp_system.h"
 
 uint32_t g_nativeMillis = 0;
 NativeSerial Serial;
+NativeEsp ESP;
+esp_reset_reason_t g_nativeResetReason = ESP_RST_POWERON;
 
 unsigned g_timerWakeCalls = 0;
 unsigned g_sleepCalls = 0;
@@ -16,7 +19,7 @@ static unsigned g_preSleepCalls = 0;
 
 void delay(uint32_t) {}
 #include "../../src/runtime/Esp32BaseSleep.inc"
-void esp32base_internal::runPreSleepHooks() { ++g_preSleepCalls; }
+static void countPreSleepHook() { ++g_preSleepCalls; }
 
 void test_uptime_formatter_supports_more_than_32_bit_millis() {
     char value[32] = "";
@@ -38,6 +41,7 @@ static void resetConfigHarness() {
 
 void test_invalid_timer_wake_leaves_device_running_and_zero_uses_existing_sources() {
     resetConfigHarness();
+    TEST_ASSERT_TRUE(esp32base_internal::registerPreSleepHook(countPreSleepHook));
     g_timerWakeCalls = g_sleepCalls = g_preSleepCalls = 0;
     g_timerWakeRejected = true;
     TEST_ASSERT_TRUE(Esp32BaseConfig::setIntDeferred("app_cfg", "value", 4));
@@ -53,6 +57,48 @@ void test_invalid_timer_wake_leaves_device_running_and_zero_uses_existing_source
     TEST_ASSERT_EQUAL_UINT(1, g_sleepCalls);
     TEST_ASSERT_EQUAL_UINT(1, native_nvs::writeCount());
     g_timerWakeRejected = false;
+}
+
+void test_restart_log_keeps_rotating_after_public_count_saturates() {
+    resetConfigHarness();
+    TEST_ASSERT_TRUE(Esp32BaseConfig::setInt("eb_sys", "rst_cnt", 254));
+    TEST_ASSERT_TRUE(Esp32BaseSystem::begin());
+    TEST_ASSERT_TRUE(Esp32BaseSystem::appendRestartLog("first"));
+    TEST_ASSERT_TRUE(Esp32BaseSystem::appendRestartLog("second"));
+    TEST_ASSERT_TRUE(Esp32BaseSystem::begin());
+    TEST_ASSERT_TRUE(Esp32BaseSystem::appendRestartLog("third"));
+
+    TEST_ASSERT_EQUAL_UINT8(255, Esp32BaseSystem::restartLogCount());
+    char reason[20];
+    TEST_ASSERT_TRUE(Esp32BaseConfig::getStr("eb_sys", "restart_3", reason, sizeof(reason)));
+    TEST_ASSERT_EQUAL_STRING("first", reason);
+    TEST_ASSERT_TRUE(Esp32BaseConfig::getStr("eb_sys", "restart_0", reason, sizeof(reason)));
+    TEST_ASSERT_EQUAL_STRING("second", reason);
+    TEST_ASSERT_TRUE(Esp32BaseConfig::getStr("eb_sys", "restart_1", reason, sizeof(reason)));
+    TEST_ASSERT_EQUAL_STRING("third", reason);
+}
+
+void test_system_boot_identity_has_no_wake_writes_or_reseed_on_read_error() {
+    resetConfigHarness();
+    g_nativeResetReason = ESP_RST_POWERON;
+    TEST_ASSERT_TRUE(Esp32BaseSystem::begin());
+    TEST_ASSERT_EQUAL_UINT32(1, esp32base_internal::persistentBootCount());
+    TEST_ASSERT_EQUAL_UINT(1, native_nvs::writeCount());
+
+    g_nativeResetReason = ESP_RST_DEEPSLEEP;
+    TEST_ASSERT_TRUE(Esp32BaseSystem::begin());
+    TEST_ASSERT_EQUAL_UINT32(1, esp32base_internal::persistentBootCount());
+    TEST_ASSERT_EQUAL_UINT(1, native_nvs::writeCount());
+
+    g_nativeResetReason = ESP_RST_POWERON;
+    native_nvs::openFailureNamespace() = "eb_sys";
+    TEST_ASSERT_TRUE(Esp32BaseSystem::begin());
+    TEST_ASSERT_EQUAL_UINT32(0, esp32base_internal::persistentBootCount());
+    TEST_ASSERT_EQUAL_UINT(1, native_nvs::writeCount());
+    native_nvs::openFailureNamespace().clear();
+    TEST_ASSERT_TRUE(Esp32BaseSystem::begin());
+    TEST_ASSERT_EQUAL_UINT32(2, esp32base_internal::persistentBootCount());
+    TEST_ASSERT_EQUAL_UINT(2, native_nvs::writeCount());
 }
 
 void test_recovery_button_triggers_at_threshold_once_per_press() {
@@ -379,6 +425,8 @@ int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_uptime_formatter_supports_more_than_32_bit_millis);
     RUN_TEST(test_invalid_timer_wake_leaves_device_running_and_zero_uses_existing_sources);
+    RUN_TEST(test_restart_log_keeps_rotating_after_public_count_saturates);
+    RUN_TEST(test_system_boot_identity_has_no_wake_writes_or_reseed_on_read_error);
     RUN_TEST(test_recovery_button_triggers_at_threshold_once_per_press);
     RUN_TEST(test_recovery_button_release_and_bounce_restart_hold_window);
     RUN_TEST(test_deferred_int_skips_when_nvs_already_has_same_value);

@@ -29,3 +29,13 @@ struct NativeSerial {
 };
 
 extern NativeSerial Serial;
+
+void delay(uint32_t);
+
+struct NativeEsp {
+    uint32_t getFreeHeap() const { return 0; }
+    uint32_t getFlashChipSize() const { return 0; }
+    void restart() {}
+};
+
+extern NativeEsp ESP;
