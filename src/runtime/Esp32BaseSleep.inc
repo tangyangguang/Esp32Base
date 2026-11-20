@@ -9,12 +9,7 @@
 
 #include <esp_sleep.h>
 
-namespace {
-bool g_sleepReady = false;
-}
-
 bool Esp32BaseSleep::begin() {
-    g_sleepReady = true;
     return true;
 }
 
@@ -23,13 +18,12 @@ bool Esp32BaseSleep::deepSleepSeconds(uint32_t seconds) {
 }
 
 bool Esp32BaseSleep::deepSleepUs(uint64_t us) {
-    Esp32BaseSystem::appendRestartLog("deep_sleep");
+    if (us > 0 && !enableTimerWakeup(us)) {
+        return false;
+    }
     Esp32BaseConfig::flushAll();
     ESP32BASE_LOG_I("sleep", "enter deep sleep: %llu us", static_cast<unsigned long long>(us));
     esp32base_internal::runPreSleepHooks();
-    if (us > 0) {
-        esp_sleep_enable_timer_wakeup(us);
-    }
     delay(20);
     esp_deep_sleep_start();
     return true;

@@ -9,6 +9,15 @@
 uint32_t g_nativeMillis = 0;
 NativeSerial Serial;
 
+unsigned g_timerWakeCalls = 0;
+unsigned g_sleepCalls = 0;
+bool g_timerWakeRejected = false;
+static unsigned g_preSleepCalls = 0;
+
+void delay(uint32_t) {}
+#include "../../src/runtime/Esp32BaseSleep.inc"
+void esp32base_internal::runPreSleepHooks() { ++g_preSleepCalls; }
+
 void test_uptime_formatter_supports_more_than_32_bit_millis() {
     char value[32] = "";
     Esp32BaseLog::formatUptime64(50ULL * 24ULL * 60ULL * 60ULL * 1000ULL + 3723004ULL,
@@ -25,6 +34,25 @@ static void resetConfigHarness() {
     Esp32BaseConfig::enableConfigReadAudit(false);
     Esp32BaseConfig::clearNamespace("app_cfg");
     TEST_ASSERT_EQUAL_UINT8(0, Esp32BaseConfig::pendingCount());
+}
+
+void test_invalid_timer_wake_leaves_device_running_and_zero_uses_existing_sources() {
+    resetConfigHarness();
+    g_timerWakeCalls = g_sleepCalls = g_preSleepCalls = 0;
+    g_timerWakeRejected = true;
+    TEST_ASSERT_TRUE(Esp32BaseConfig::setIntDeferred("app_cfg", "value", 4));
+    TEST_ASSERT_FALSE(Esp32BaseSleep::deepSleepUs(1000));
+    TEST_ASSERT_EQUAL_UINT(1, g_timerWakeCalls);
+    TEST_ASSERT_EQUAL_UINT(0, g_preSleepCalls);
+    TEST_ASSERT_EQUAL_UINT(0, g_sleepCalls);
+    TEST_ASSERT_EQUAL_UINT(0, native_nvs::writeCount());
+
+    TEST_ASSERT_TRUE(Esp32BaseSleep::deepSleepUs(0));
+    TEST_ASSERT_EQUAL_UINT(1, g_timerWakeCalls);
+    TEST_ASSERT_EQUAL_UINT(1, g_preSleepCalls);
+    TEST_ASSERT_EQUAL_UINT(1, g_sleepCalls);
+    TEST_ASSERT_EQUAL_UINT(1, native_nvs::writeCount());
+    g_timerWakeRejected = false;
 }
 
 void test_recovery_button_triggers_at_threshold_once_per_press() {
@@ -350,6 +378,7 @@ void test_factory_reset_reports_wifi_recovery_namespace_open_failure() {
 int main(int, char**) {
     UNITY_BEGIN();
     RUN_TEST(test_uptime_formatter_supports_more_than_32_bit_millis);
+    RUN_TEST(test_invalid_timer_wake_leaves_device_running_and_zero_uses_existing_sources);
     RUN_TEST(test_recovery_button_triggers_at_threshold_once_per_press);
     RUN_TEST(test_recovery_button_release_and_bounce_restart_hold_window);
     RUN_TEST(test_deferred_int_skips_when_nvs_already_has_same_value);

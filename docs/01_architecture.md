@@ -280,10 +280,10 @@ Esp32BaseSystem::restart(const char* reason);
 Esp32BaseSleep::deepSleep(...);
 ```
 
-流程：
+深睡在任何停机操作前校验请求的定时唤醒。
 
 1. 发布生命周期事件，如 Bus 启用。
-2. 写重启日志环。
+2. 仅重启写持久日志环。
 3. `Esp32BaseConfig::flushAll()`。
 4. 调用应用通过 `Esp32Base::setBeforeNetworkStopCallback()` 注册的固定时间、非阻塞回调，使产品可尽力 enqueue 正常离线等最后证据；Web OTA 首次进入上传态时也在 MQTT 暂停前执行一次。callback 可请求最多 1000 ms 的有界发送宽限，不能自行阻塞或把宽限解释为 PUBACK。
 5. MQTT 尽力异步请求 DISCONNECT；restart/deep sleep 在应用请求宽限时也会给断开相同的有界处理时间，但不停止或无限等待后台 task；task 随本次 restart / deep sleep 终止，不承诺应用最后 publish、DISCONNECT、在途 publish 或 PUBACK 已抵达。

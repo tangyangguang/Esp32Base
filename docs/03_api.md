@@ -1632,16 +1632,9 @@ public:
 `enterLongOperation()` / `exitLongOperation()` 用于 OTA、FileLog 轮转等预期较长的 flash 操作；`currentTaskInLongOperation()` 可在嵌套长操作前检查当前任务是否已经处于基础库长操作范围。
 这些接口按当前 FreeRTOS task 和嵌套深度记录长操作状态，并不把当前 task 从 WDT 注销；只供基础库内部同步 Flash/FS/OTA 等长操作使用，不是业务关闭 Watchdog 的通用开关。
 
-`begin()` 是轻量初始化，只记录 Sleep 模块进入统一生命周期管理，不配置任何默认 wake source。
+`begin()` 不配置唤醒源。`deepSleepSeconds()` / `deepSleepUs()` 收到非零时长时先向 ESP-IDF 配置定时唤醒，配置失败立即返回 false。时长为零时使用应用已经配置的唤醒源。
 
-`deepSleepSeconds()` / `deepSleepUs()` 不是 IDF deep sleep API 的 thin wrapper。它们必须走统一生命周期流程：
-
-1. 发布生命周期事件，如 Bus 启用。
-2. 写重启日志环。
-3. `Esp32BaseConfig::flushAll()`。
-4. 输出最后诊断。
-5. 处理 Watchdog。
-6. 调用 `esp_deep_sleep_start()`。
+合法请求会尽力提交待写配置，执行应用和模块的停机处理，然后进入深睡。应用负责确认需要的唤醒源已配置成功。例行深睡不记入持久重启日志。
 
 用户代码禁止直接调用 `esp_deep_sleep_start()` 绕开库流程。
 
