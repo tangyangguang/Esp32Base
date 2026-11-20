@@ -10,3 +10,5 @@ enum SeekMode {
 };
 
 inline void yield() {}
+
+inline uint32_t millis() { return 0; }

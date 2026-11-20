@@ -141,13 +141,30 @@ bool truncateCurrent() {
     return ok;
 }
 
-bool appendCurrentChunk(const char* data, size_t len) {
+bool appendCurrentChunk(const char* data, size_t len, bool endLine) {
     Esp32BaseLongOperation::LongOperationScope scope;
-    const bool ok = Esp32BaseFs::appendBytes(g_fileLogPath,
-                                             reinterpret_cast<const uint8_t*>(data),
-                                             len);
+    const auto* bytes = reinterpret_cast<const uint8_t*>(data);
+    if (!endLine) {
+        const bool ok = Esp32BaseFs::appendBytes(g_fileLogPath, bytes, len);
+        Esp32BaseLongOperation::service();
+        return ok;
+    }
+    constexpr uint8_t newline = '\n';
+    const esp32base_internal::FsWriteSegment parts[] = {{bytes, len}, {&newline, 1}};
+    const bool ok = esp32base_internal::fsAppendSegments(g_fileLogPath, parts, 2);
     Esp32BaseLongOperation::service();
     return ok;
+}
+
+bool commitCurrentChunk(const char* data, size_t len, bool endLine = false) {
+    if (!appendCurrentChunk(data, len, endLine) &&
+        (!truncateCurrent() || !appendCurrentChunk(data, len, endLine))) {
+        markFileLogFault();
+        return false;
+    }
+    g_fileLogCurrentBytes += static_cast<uint32_t>(len) + (endLine ? 1U : 0U);
+    yield();
+    return true;
 }
 
 bool rotateFile() {
@@ -223,28 +240,16 @@ bool writeBytes(const char* data, size_t len) {
         if (chunk == 0) {
             continue;
         }
-        if (!appendCurrentChunk(data + offset, chunk)) {
-            if (!truncateCurrent()) {
-                markFileLogFault();
-                return false;
-            }
-            if (!appendCurrentChunk(data + offset, chunk)) {
-                markFileLogFault();
-                return false;
-            }
-        }
-        g_fileLogCurrentBytes += static_cast<uint32_t>(chunk);
+        if (!commitCurrentChunk(data + offset, chunk)) return false;
         offset += chunk;
-        yield();
     }
     return true;
 }
 
 bool writeLineNow(const char* line) {
-    if (!line) {
-        return false;
-    }
+    if (!line || !g_fileLogEnabled || !g_fileLogMaxBytes) return false;
     if (!ensureDirReady()) {
+        markFileLogFault();
         return false;
     }
     const size_t len = strlen(line);
@@ -253,11 +258,12 @@ bool writeLineNow(const char* line) {
             return false;
         }
     }
-    if (!writeBytes(line, len)) {
-        return false;
+    if (len < g_fileLogMaxBytes) {
+        return commitCurrentChunk(line, len, true);
     }
+    // A deliberately small configured segment can span a formatted line.
     const char nl = '\n';
-    return writeBytes(&nl, 1);
+    return writeBytes(line, len) && writeBytes(&nl, 1);
 }
 
 bool writeLineBuffered(const char* line) {
@@ -271,18 +277,19 @@ bool writeLineBuffered(const char* line) {
 
     const uint32_t now = millis();
     if (g_fileLogBufferUsed > 0 &&
-        static_cast<uint32_t>(now - g_fileLogLastFlushMs) >= ESP32BASE_EB_FILELOG_FLUSH_INTERVAL_MS) {
-        Esp32BaseFileLog::flush();
+        static_cast<uint32_t>(now - g_fileLogLastFlushMs) >= ESP32BASE_EB_FILELOG_FLUSH_INTERVAL_MS &&
+        !Esp32BaseFileLog::flush()) {
+        return false;
     }
 
     const size_t lineLen = strlen(line);
     const size_t needed = lineLen + 1;
     if (needed > ESP32BASE_EB_FILELOG_BUFFER_SIZE) {
-        Esp32BaseFileLog::flush();
-        return writeLineNow(line);
+        return Esp32BaseFileLog::flush() && writeLineNow(line);
     }
-    if (g_fileLogBufferUsed + needed > ESP32BASE_EB_FILELOG_BUFFER_SIZE) {
-        Esp32BaseFileLog::flush();
+    if (g_fileLogBufferUsed + needed > ESP32BASE_EB_FILELOG_BUFFER_SIZE &&
+        !Esp32BaseFileLog::flush()) {
+        return false;
     }
     if (g_fileLogBufferUsed == 0) {
         g_fileLogLastFlushMs = now;
@@ -412,7 +419,8 @@ bool applyMode(Esp32BaseFileLog::Mode mode, bool persist, bool logChange) {
 
 bool Esp32BaseFileLog::begin() {
     Esp32BaseLog::setInternalLineSink(logLineSink);
-    if (strlen(ESP32BASE_EB_FILELOG_PATH) >= sizeof(g_fileLogPath)) {
+    const size_t pathLength = strlen(ESP32BASE_EB_FILELOG_PATH);
+    if (pathLength >= sizeof(g_fileLogPath)) {
         g_fileLogPath[0] = '\0';
         g_fileLogEnabled = false;
         g_fileLogDirReady = false;
@@ -426,7 +434,7 @@ bool Esp32BaseFileLog::begin() {
         ESP32BASE_LOG_W("filelog", "path_too_long max=%u", static_cast<unsigned>(sizeof(g_fileLogPath) - 1));
         return applyMode(readMode(), false, false);
     }
-    strlcpy(g_fileLogPath, ESP32BASE_EB_FILELOG_PATH, sizeof(g_fileLogPath));
+    memcpy(g_fileLogPath, ESP32BASE_EB_FILELOG_PATH, pathLength + 1);
     g_fileLogMaxBytes = ESP32BASE_EB_FILELOG_MAX_BYTES;
     g_fileLogRotateFiles = ESP32BASE_EB_FILELOG_ROTATE_FILES;
     return applyMode(readMode(), false, false);

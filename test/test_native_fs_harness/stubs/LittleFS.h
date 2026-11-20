@@ -26,7 +26,13 @@ inline bool& mounted() {
     return value;
 }
 
+inline unsigned& flushCount() {
+    static unsigned count = 0;
+    return count;
+}
+
 inline void reset() {
+    flushCount() = 0;
     entries().clear();
     entries()["/"].directory = true;
     mounted() = false;
@@ -117,7 +123,7 @@ public:
         return true;
     }
 
-    void flush() {}
+    void flush() { ++native_littlefs::flushCount(); }
 
     void close() {
         valid_ = false;
