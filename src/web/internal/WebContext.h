@@ -172,7 +172,7 @@ struct StaticAsset {
     bool registered;
 };
 
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 struct FsTopEntry {
     char path[96];
     uint64_t size;
@@ -296,7 +296,7 @@ struct WebContext {
     bool authLoggedForRequest;
     bool otaUploadForbidden;
     bool otaUploadStartFailed;
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
     bool fsUploadForbidden;
     bool fsUploadStartFailed;
     bool fsUploadReceived;
@@ -363,7 +363,7 @@ extern bool& g_authLoggedForRequest;
 extern bool& g_otaUploadForbidden;
 extern bool& g_otaUploadStartFailed;
 
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 extern bool& g_fsUploadForbidden;
 extern bool& g_fsUploadStartFailed;
 extern bool& g_fsUploadReceived;

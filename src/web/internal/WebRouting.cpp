@@ -619,7 +619,7 @@ const char* activeNavPath(bool includeSystemLinks) {
         updateActivePath("/esp32base/status", currentPath, activePath, activeLen);
         if (navPathMatches("/esp32base/wifi", currentPath) ||
             navPathMatches("/esp32base/auth", currentPath)
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
             || navPathMatches("/esp32base/fs", currentPath)
 #endif
 #if ESP32BASE_ENABLE_OTA

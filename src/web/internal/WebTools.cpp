@@ -260,9 +260,12 @@ void handleToolsPage() {
     }
     Esp32BaseWeb::sendHeader(g_builtinLabels[Esp32BaseWeb::BUILTIN_TOOLS]);
     Esp32BaseWeb::sendPageTitle(g_builtinLabels[Esp32BaseWeb::BUILTIN_TOOLS], "Low-frequency device settings and maintenance actions.");
+#if ESP32BASE_ENABLE_WEB_FS
     if (g_server.hasArg("formatted")) {
         Esp32BaseWeb::sendNotice(Esp32BaseWeb::UI_OK, "LittleFS formatted", "System stores and registered business RecordStores were recreated, and system log mode was reloaded.");
-    } else if (g_server.hasArg("logs_cleared")) {
+    } else
+#endif
+    if (g_server.hasArg("logs_cleared")) {
         Esp32BaseWeb::sendNotice(Esp32BaseWeb::UI_OK, "System logs cleared");
 #if ESP32BASE_ENABLE_RECORD_STORE
     } else if (g_server.hasArg("business_records_cleared")) {
@@ -330,7 +333,7 @@ void handleToolsPage() {
 #if ESP32BASE_ENABLE_OTA
     Esp32BaseWeb::sendInfoRowCompactLink("Firmware OTA", "Authenticated firmware upload endpoint.", nullptr, "/esp32base/ota", "Open", Esp32BaseWeb::UI_INFO);
 #endif
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
     Esp32BaseWeb::sendInfoRowCompactLink("File system", "Read-only LittleFS inventory and size summary.", nullptr, "/esp32base/fs", "Open", Esp32BaseWeb::UI_INFO);
 #endif
     sendChunk("</div></section>");
@@ -403,10 +406,8 @@ void handleToolsPage() {
 #if ESP32BASE_ENABLE_RECORD_STORE
     sendBusinessRecordStoresClearPanel();
 #endif
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
     sendChunk("<section class='panel dangerpanel'><h2>Format LittleFS</h2><p class='dangertext'>This deletes logs and all files stored in LittleFS. WiFi, Web Auth and NVS config are not cleared.</p><form method='post' action='/esp32base/system/format-fs' onsubmit=\"return confirm('Format LittleFS? This deletes logs and all files stored in LittleFS.')&&once(this)\"><div class='actions'><input class='danger' type='submit' value='Format LittleFS'></div></form></section>");
-#else
-    sendChunk("<section class='panel actionpanel'><h2>Format LittleFS</h2><p class='muted'>LittleFS is unavailable in this profile.</p></section>");
 #endif
     sendChunk("</div>");
     Esp32BaseWeb::sendFooter();
@@ -521,12 +522,12 @@ void handleToolsWatchdogTripResetPost() {
 }
 #endif
 
+#if ESP32BASE_ENABLE_WEB_FS
 void handleToolsFormatFsPost() {
     markRequest();
     if (!ensurePostAllowed("tools_format_fs")) {
         return;
     }
-#if ESP32BASE_ENABLE_FS
     ESP32BASE_LOG_W("web", "fs_format_requested source=tools");
     Esp32BaseStorage::FormatResult result;
     const bool ok = Esp32BaseStorage::formatAndReload(result);
@@ -550,11 +551,8 @@ void handleToolsFormatFsPost() {
                          !result.mountSuccess ? "/esp32base/system?error=mount_failed" :
                          "/esp32base/system?error=storage_reload_failed");
     }
-#else
-    ESP32BASE_LOG_W("web", "fs_format_requested source=tools result=unavailable");
-    redirectSeeOther("/esp32base/system?error=fs_unavailable");
-#endif
 }
+#endif
 
 void handleToolsLogsClearPost() {
     markRequest();

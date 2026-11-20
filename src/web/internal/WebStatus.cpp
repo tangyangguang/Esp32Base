@@ -7,6 +7,38 @@
 
 namespace esp32base_web {
 
+#if ESP32BASE_ENABLE_FS
+static void sendFsQuickSummaryRows() {
+    char used[48];
+    char total[48];
+    char freeBytes[48];
+    size_t fsTotal = 0;
+    size_t fsUsed = 0;
+    const bool infoOk = Esp32BaseFs::storageInfo(fsTotal, fsUsed);
+    const size_t fsFree = infoOk && fsTotal > fsUsed ? fsTotal - fsUsed : 0;
+    formatReadableBytes(fsUsed, used, sizeof(used));
+    formatReadableBytes(fsTotal, total, sizeof(total));
+    formatReadableBytes(fsFree, freeBytes, sizeof(freeBytes));
+    sendInfoRowStart("FS");
+    sendStatusTag(!infoOk || fsFree == 0 ? Esp32BaseWeb::UI_WARN : Esp32BaseWeb::UI_OK,
+                  !infoOk ? "info failed" : (fsFree == 0 ? "full" : "ready"));
+#if ESP32BASE_ENABLE_WEB_FS
+    sendChunk("<a class='btnlink compact' href='/esp32base/fs'>Details</a>");
+#endif
+    sendSubmetricsStart();
+    sendSubmetric("Used", used);
+    sendSubmetric("Free", freeBytes);
+    sendSubmetric("Total", total);
+    sendSubmetricsEnd();
+    sendInfoRowEnd();
+#if ESP32BASE_ENABLE_WEB_FS
+    sendInfoRowStart("File inventory");
+    sendChunk("<span class='info'>Open FS details for file count, directory count and top files.</span>");
+    sendInfoRowEnd();
+#endif
+}
+#endif
+
 #if ESP32BASE_ENABLE_WATCHDOG
 WatchdogTripState readWatchdogTripState() {
     WatchdogTripState state = {};

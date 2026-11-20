@@ -42,6 +42,7 @@ Log、Config、System是Facade无条件依赖的核心能力，不允许通过�
 - Record Store
 - Conditions
 - App Config
+- Web 文件管理与 Web 格式化（`ESP32BASE_ENABLE_WEB_FS`）
 
 这些能力存在跨设备复用价值，但不是每台典型设备都需要。Profile 不隐藏其容量、存储格式或硬件所有权。
 
@@ -99,6 +100,7 @@ build_flags =
 - `NTP`、`RTC`、`RECORD_STORE` 需要 `TIME`；
 - `TIME` 在启用 NTP、RTC、Record Store、Web或MQTT时默认开启；
 - `MQTT` 需要 `WIFI + TIME`，MQTTS运行时还要求NTP来源；
+- `WEB_FS` 需要 `WEB + FS`，默认关闭。状态页容量摘要、系统日志、业务 Store、OTA 和本地业务 Web 分别按各自能力启用；
 - `FILELOG` 需要 `FS`，启用FS时默认开启FileLog；
 - `RECORD_STORE` 需要 `FS + TIME`；Conditions只使用 RAM，与 NVS、FS 和 RecordStore 独立；
 - `APP_CONFIG` 需要 `WEB`；

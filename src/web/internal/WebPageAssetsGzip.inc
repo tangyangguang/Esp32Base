@@ -263,7 +263,7 @@ const uint8_t WEB_OTA_SCRIPT_GZIP[] PROGMEM = {
     0xf7, 0xd6, 0x41, 0xfa, 0xcd, 0xbf, 0xf3, 0xb7, 0x4e, 0xac, 0x18, 0x07, 0x00, 0x00,
 };
 #endif
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 // WebFsScript.js: 2046 B -> 839 B.
 #define WEB_FS_SCRIPT_ASSET_VERSION "2701db50b362"
 const uint8_t WEB_FS_SCRIPT_GZIP[] PROGMEM = {

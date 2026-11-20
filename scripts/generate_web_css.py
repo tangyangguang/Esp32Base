@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / 'src/web/internal/WebCssSource.inc'
 TARGET = ROOT / 'src/web/internal/WebCssGzip.inc'
-FLAGS = ('ESP32BASE_ENABLE_FS', 'ESP32BASE_ENABLE_OTA', 'ESP32BASE_ENABLE_FILELOG')
+FLAGS = ('ESP32BASE_ENABLE_WEB_FS', 'ESP32BASE_ENABLE_OTA', 'ESP32BASE_ENABLE_FILELOG')
 
 def source_bytes(values):
     active = True

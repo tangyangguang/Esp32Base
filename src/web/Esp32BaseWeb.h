@@ -165,6 +165,7 @@ public:
     static const char* footerBarModeName();
     static bool setBuiltinLabel(BuiltinPage page, const char* label);
     static void setHeadExtraCallback(Handler handler);
+    // Active only when ESP32BASE_ENABLE_WEB_FS is enabled.
     static void setAfterFormatFsCallback(AfterFormatFsCallback cb, void* user = nullptr);
     static void clearAfterFormatFsCallback();
 

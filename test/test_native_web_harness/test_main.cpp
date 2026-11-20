@@ -350,7 +350,7 @@ void test_status_auth_footer_recovery_and_system_routes() {
     TEST_ASSERT_EQUAL(200, Esp32BaseWeb::nativeTestResponse().code);
     static const char* actions[] = {
         "hostname", "wifi-recovery", "filelog", "footer-bar", "reboot", "watchdog-trip-reset",
-        "app-config-defaults", "format-fs", "logs-clear", "business-records-clear"
+        "app-config-defaults", "logs-clear", "business-records-clear"
     };
     for (const char* action : actions) {
         std::string expected = "action='/esp32base/system/";
@@ -358,6 +358,7 @@ void test_status_auth_footer_recovery_and_system_routes() {
         expected += "'";
         TEST_ASSERT_NOT_EQUAL(-1, static_cast<int>(Esp32BaseWeb::nativeTestResponse().body.find(expected)));
     }
+    TEST_ASSERT_EQUAL(-1, static_cast<int>(Esp32BaseWeb::nativeTestResponse().body.find("format-fs")));
     TEST_ASSERT_FALSE(Esp32BaseWeb::nativeTestDispatch("/esp32base/tools", Esp32BaseWeb::METHOD_GET));
     TEST_ASSERT_EQUAL(404, Esp32BaseWeb::nativeTestResponse().code);
     TEST_ASSERT_FALSE(Esp32BaseWeb::nativeTestDispatch("/esp32base/tools/reboot", Esp32BaseWeb::METHOD_POST));
@@ -368,12 +369,14 @@ void test_other_builtin_page_routes_remain_available() {
     Esp32BaseWeb::nativeTestReset();
     static const char* paths[] = {
         "/esp32base/logs", "/esp32base/app-config",
-        "/esp32base/wifi", "/esp32base/auth", "/esp32base/ota", "/esp32base/fs"
+        "/esp32base/wifi", "/esp32base/auth", "/esp32base/ota"
     };
     for (const char* path : paths) {
         TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch(path, Esp32BaseWeb::METHOD_GET));
         TEST_ASSERT_EQUAL(200, Esp32BaseWeb::nativeTestResponse().code);
     }
+    TEST_ASSERT_FALSE(Esp32BaseWeb::nativeTestDispatch("/esp32base/fs", Esp32BaseWeb::METHOD_GET));
+    TEST_ASSERT_EQUAL(404, Esp32BaseWeb::nativeTestResponse().code);
 }
 
 void test_native_after_format_callback_reports_tools_success_details() {

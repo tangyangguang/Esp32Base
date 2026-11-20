@@ -16,7 +16,7 @@ const char WEB_HEAD[] PROGMEM =
     "<link rel='stylesheet' href='/esp32base/ui.css?v=" ESP32BASE_WEB_CSS_VERSION "'>"
     "<script src='/esp32base/ui.js?v=" WEB_SCRIPT_ASSET_VERSION "'></script>";
 
-#if ESP32BASE_ENABLE_FS || ESP32BASE_ENABLE_OTA
+#if ESP32BASE_ENABLE_WEB_FS || ESP32BASE_ENABLE_OTA
 const char WEB_UPLOAD_HELPERS[] PROGMEM =
     "<script>function ebFmtBytes(n){var u=['B','KB','MB','GB'],i=0,x=n;while(x>=1024&&i<u.length-1){x/=1024;i++;}return (i?x.toFixed(2):Math.round(x))+' '+u[i];}</script>";
 #endif
@@ -50,7 +50,7 @@ void handleOtaScript() {
 }
 #endif
 
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 const char WEB_FS_SCRIPT_TAG[] PROGMEM =
     "<script src='/esp32base/fs.js?v=" WEB_FS_SCRIPT_ASSET_VERSION "'></script>";
 void handleFsScript() {

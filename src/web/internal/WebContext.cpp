@@ -293,7 +293,7 @@ bool Esp32BaseWebServer::preflightStreamBody(WiFiClient& client, bool isForm) {
         builtInUpload = true;
     }
 #endif
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
     if (_currentUri == F("/esp32base/fs/upload")) {
         kind = StreamBodyKind::FsMultipart;
         builtInUpload = true;
@@ -350,7 +350,7 @@ bool Esp32BaseWebServer::preflightStreamBody(WiFiClient& client, bool isForm) {
         availablePayloadBytes = target->size;
     }
 #endif
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
     if (kind == StreamBodyKind::FsMultipart) {
         if (!Esp32BaseFs::isReady()) {
             ESP32BASE_LOG_W("web", "stream_upload_rejected reason=fs_unavailable");
@@ -621,7 +621,7 @@ WebContext::WebContext()
       authLoggedForRequest(false),
       otaUploadForbidden(false),
       otaUploadStartFailed(false)
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
       ,
       fsUploadForbidden(false),
       fsUploadStartFailed(false),
@@ -692,7 +692,7 @@ bool& g_authLoggedForRequest = ctx().authLoggedForRequest;
 bool& g_otaUploadForbidden = ctx().otaUploadForbidden;
 bool& g_otaUploadStartFailed = ctx().otaUploadStartFailed;
 
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 bool& g_fsUploadForbidden = ctx().fsUploadForbidden;
 bool& g_fsUploadStartFailed = ctx().fsUploadStartFailed;
 bool& g_fsUploadReceived = ctx().fsUploadReceived;

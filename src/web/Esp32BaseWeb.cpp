@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#if ESP32BASE_ENABLE_WEB_FS || ESP32BASE_WEB_NATIVE_TEST
 namespace {
 Esp32BaseWeb::AfterFormatFsCallback g_afterFormatFsCallback = nullptr;
 void* g_afterFormatFsCallbackUser = nullptr;
@@ -57,10 +58,16 @@ void dispatchToolsFormatFsSuccess(bool mountSuccess,
 #endif
 }
 }
+#endif
 
 void Esp32BaseWeb::setAfterFormatFsCallback(AfterFormatFsCallback cb, void* user) {
+#if ESP32BASE_ENABLE_WEB_FS || ESP32BASE_WEB_NATIVE_TEST
     g_afterFormatFsCallback = cb;
     g_afterFormatFsCallbackUser = cb ? user : nullptr;
+#else
+    (void)cb;
+    (void)user;
+#endif
 }
 
 void Esp32BaseWeb::clearAfterFormatFsCallback() {
@@ -383,7 +390,10 @@ void nativeSystemPage() {
     Esp32BaseWeb::sendChunk("<h1>System</h1>");
     static const char* actions[] = {
         "hostname", "wifi-recovery", "filelog", "footer-bar", "reboot", "watchdog-trip-reset",
-        "app-config-defaults", "format-fs", "logs-clear", "business-records-clear"
+        "app-config-defaults", "logs-clear", "business-records-clear",
+#if ESP32BASE_ENABLE_WEB_FS
+        "format-fs",
+#endif
     };
     for (const char* action : actions) {
         Esp32BaseWeb::sendChunk("<form method='post' action='/esp32base/system/");
@@ -423,7 +433,9 @@ void registerNativeBuiltinRoutes() {
     addNativeRoute("/esp32base/wifi", "WiFi", Esp32BaseWeb::METHOD_GET, nativeSimplePage, false);
     addNativeRoute("/esp32base/auth", "Auth", Esp32BaseWeb::METHOD_GET, nativeSimplePage, false);
     addNativeRoute("/esp32base/ota", "OTA", Esp32BaseWeb::METHOD_GET, nativeSimplePage, false);
+#if ESP32BASE_ENABLE_WEB_FS
     addNativeRoute("/esp32base/fs", "File system", Esp32BaseWeb::METHOD_GET, nativeSimplePage, false);
+#endif
 }
 
 } // namespace
@@ -1045,6 +1057,7 @@ void Esp32BaseWeb::nativeTestNotifyToolsFormatFsSuccess(bool mountSuccess, bool 
 using namespace esp32base_web;
 
 namespace esp32base_web {
+#if ESP32BASE_ENABLE_WEB_FS
 void notifyToolsFormatFsSuccess(bool mountSuccess,
                                 bool fileLogReloadSuccess,
                                 uint8_t businessRecordStoreCount,
@@ -1055,6 +1068,7 @@ void notifyToolsFormatFsSuccess(bool mountSuccess,
                                  businessRecordStoreReloadedCount,
                                  true);
 }
+#endif
 #if ESP32BASE_ENABLE_RECORD_STORE
 uint8_t businessRecordStoreCount() {
     return Esp32BaseStorage::recordStoreCount();
@@ -1120,7 +1134,7 @@ bool Esp32BaseWeb::begin() {
     g_server.on("/esp32base/logs", HTTP_GET, handleLogsPage);
     g_server.on("/esp32base/logs/raw", HTTP_GET, handleLogsRaw);
     g_server.on("/esp32base/logs/clear", HTTP_POST, handleLogsClear);
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
     g_server.on("/esp32base/fs", HTTP_GET, handleFsPage);
     g_server.on("/esp32base/fs/check", HTTP_GET, handleFsCheckGet);
     g_server.on("/esp32base/fs/download", HTTP_GET, handleFsDownloadGet);
@@ -1145,7 +1159,9 @@ bool Esp32BaseWeb::begin() {
 #if ESP32BASE_ENABLE_WATCHDOG
     g_server.on("/esp32base/system/watchdog-trip-reset", HTTP_POST, handleToolsWatchdogTripResetPost);
 #endif
+#if ESP32BASE_ENABLE_WEB_FS
     g_server.on("/esp32base/system/format-fs", HTTP_POST, handleToolsFormatFsPost);
+#endif
     g_server.on("/esp32base/system/logs-clear", HTTP_POST, handleToolsLogsClearPost);
 #if ESP32BASE_ENABLE_RECORD_STORE
     g_server.on("/esp32base/system/business-records-clear", HTTP_POST, handleToolsBusinessRecordsClearPost);
@@ -1163,7 +1179,7 @@ bool Esp32BaseWeb::begin() {
 #if ESP32BASE_ENABLE_OTA
     g_server.on("/esp32base/ota.js", HTTP_GET, handleOtaScript);
 #endif
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
     g_server.on("/esp32base/fs.js", HTTP_GET, handleFsScript);
 #endif
 

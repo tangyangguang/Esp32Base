@@ -183,11 +183,11 @@ System Logs:
 System:
 
 - `GET /esp32base/system`
-- `GET /esp32base/fs`，仅 `ESP32BASE_ENABLE_FS=1`，LittleFS 文件占用诊断；默认只读，文件树提供单文件下载，`?manage=1` 进入单文件删除管理模式
-- `GET /esp32base/fs/check?dir=/data&name=file.bin`，仅 `ESP32BASE_ENABLE_FS=1`，上传前检查目标路径；上传保留本地文件名，可选择任何已有目录，不创建目录
-- `GET /esp32base/fs/download?path=/file`，仅 `ESP32BASE_ENABLE_FS=1`，下载一个 LittleFS 文件；需要认证，目录和非法路径不会下载
-- `POST /esp32base/fs/delete`，仅 `ESP32BASE_ENABLE_FS=1`，删除一个 LittleFS 文件；需要认证和同源 POST，成功或失败后 303 回到管理模式
-- `POST /esp32base/fs/upload`，仅 `ESP32BASE_ENABLE_FS=1`，上传一个 LittleFS 文件；需要认证和同源 POST，目标存在时必须显式覆盖，可写入任何已有目录
+- `GET /esp32base/fs`，仅 `ESP32BASE_ENABLE_WEB_FS=1`，LittleFS 文件占用诊断；默认只读，文件树提供单文件下载，`?manage=1` 进入单文件删除管理模式
+- `GET /esp32base/fs/check?dir=/data&name=file.bin`，仅 `ESP32BASE_ENABLE_WEB_FS=1`，上传前检查目标路径；上传保留本地文件名，可选择任何已有目录，不创建目录
+- `GET /esp32base/fs/download?path=/file`，仅 `ESP32BASE_ENABLE_WEB_FS=1`，下载一个 LittleFS 文件；需要认证，目录和非法路径不会下载
+- `POST /esp32base/fs/delete`，仅 `ESP32BASE_ENABLE_WEB_FS=1`，删除一个 LittleFS 文件；需要认证和同源 POST，成功或失败后 303 回到管理模式
+- `POST /esp32base/fs/upload`，仅 `ESP32BASE_ENABLE_WEB_FS=1`，上传一个 LittleFS 文件；需要认证和同源 POST，目标存在时必须显式覆盖，可写入任何已有目录
 - `GET /esp32base/app-config`，仅 `ESP32BASE_ENABLE_APP_CONFIG=1`
 - `POST /esp32base/app-config`，仅 `ESP32BASE_ENABLE_APP_CONFIG=1`
 - `POST /esp32base/system/hostname`
@@ -198,7 +198,7 @@ System:
 - `POST /esp32base/system/logs-clear`，System 页面主入口，成功后回到 System 页面
 - `POST /esp32base/system/business-records-clear`，仅 `ESP32BASE_ENABLE_RECORD_STORE=1`，逻辑清空所有通过 `Esp32BaseStorage::registerRecordStore()` 登记的当前版本业务Store；需要认证、同源POST和用户二次确认
 - `POST /esp32base/system/watchdog-trip-reset`
-- `POST /esp32base/system/format-fs`，仅 `ESP32BASE_ENABLE_FS=1`，只格式化 LittleFS；格式化成功后通知 after-format 回调/事件，不清任何 NVS
+- `POST /esp32base/system/format-fs`，仅 `ESP32BASE_ENABLE_WEB_FS=1`，只格式化 LittleFS；格式化成功后通知 after-format 回调/事件，不清任何 NVS
 - `POST /esp32base/api/restart`
 
 OTA 路由只在启用 OTA 且认证条件满足时注册。
@@ -306,7 +306,7 @@ System Logs 页面：
 - `/esp32base/status` 是只读设备体检页，采用诊断优先结构：按 Network、Runtime、Persistence、Firmware & OTA、Platform & Security 直接平铺调试信息，不额外显示相邻重复的总览预览块，也不使用容易让用户误判的展开按钮。System 设置入口由 Footer Bar 统一提供，正文不重复展示。
 - Status 页展示设备身份、网络、运行健康、存储与日志、固件 OTA 和硬件摘要。多值信息使用紧凑子指标，避免逗号串联造成阅读困难。
 - Status 页不打开日志段文件、不扫描完整文件树、不统计 Top 文件列表、不枚举完整分区表，也不校验整份运行镜像；较重的文件细节放在 `/esp32base/fs`。网络参数、NVS 条目摘要、运行 ELF SHA 和 eFuse MAC 直接显示，均只在本次页面请求中读取。
-- `/esp32base/fs` 默认是只读 LittleFS 详情页，展示容量摘要、主要文件和文件树。文件树应区分普通文件、不可读文件和基础库管理文件；不可读文件不能给出会生成 0 字节伪成功的下载入口。当 FS used 明显大于可见文件合计时，应提示可能存在内部、历史或不可见占用。业务侧如果使用 `Esp32BaseFs` 读写文件，也必须检查返回值；逻辑大小存在不代表内容块一定可读。
+- 启用 `ESP32BASE_ENABLE_WEB_FS=1` 后，`/esp32base/fs` 初始显示只读 LittleFS 详情，展示容量摘要、主要文件和文件树。文件树应区分普通文件、不可读文件和基础库管理文件；不可读文件不能给出会生成 0 字节伪成功的下载入口。当 FS used 明显大于可见文件合计时，应提示可能存在内部、历史或不可见占用。业务侧如果使用 `Esp32BaseFs` 读写文件，也必须检查返回值；逻辑大小存在不代表内容块一定可读。
 - `/esp32base/fs?manage=1` 增加单文件删除和受限上传，不提供目录删除、批量删除、编辑、重命名、移动或任意路径输入；删除必须通过 `POST /esp32base/fs/delete -> 303 -> GET`，格式化仍只在 System 页危险操作区。上传保留本地文件名，只写入已有目录；覆盖上传必须显式确认，并避免上传中断时先清空旧文件。`/esp32base/**`、FileLog轮转文件和已登记Store路径禁止上传、覆盖或删除；上传大小不能超过Storage报告的非受管可写容量。
 - Firmware & OTA 默认显示运行 app slot、下一 OTA slot、Max OTA upload、rollback 状态，以及仅在存在错误时显示的 Last OTA error；默认状态页不调用当前镜像 size 校验，也不计算 `OTA headroom`。Max OTA upload 是下一 OTA slot 的上传硬上限。
 - 启用 Watchdog 时显示 `enabled, lifetime resets N, trip resets M` 或 invalid baseline 和 trip reset time；Reset Trip 保存时间使用和页面 Time 行一致的可信 epoch 判断，无可用时间则显示 `unknown (time unavailable)`。

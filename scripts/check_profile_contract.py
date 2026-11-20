@@ -80,6 +80,7 @@ BASE_DISABLED = {
     "ESP32BASE_ENABLE_RECORD_STORE": "0",
     "ESP32BASE_ENABLE_CONDITIONS": "0",
     "ESP32BASE_ENABLE_APP_CONFIG": "0",
+    "ESP32BASE_ENABLE_WEB_FS": "0",
 }
 
 expect_profile(
@@ -166,6 +167,17 @@ expect_failure(
     "ESP32BASE_ENABLE_OTA requires ESP32BASE_ENABLE_WIFI and ESP32BASE_ENABLE_WEB",
 )
 
+expect_failure(
+    {"ESP32BASE_ENABLE_WEB_FS": "1"},
+    "ESP32BASE_ENABLE_WEB_FS requires ESP32BASE_ENABLE_WEB and ESP32BASE_ENABLE_FS",
+)
+web_fs = preprocess({
+    "ESP32BASE_PROFILE": "ESP32BASE_PROFILE_LOCAL",
+    "ESP32BASE_ENABLE_WEB_FS": "1",
+})
+if web_fs.returncode or macros(web_fs).get("ESP32BASE_ENABLE_WEB_FS") != "1":
+    raise AssertionError(f"Web filesystem opt-in failed:\n{web_fs.stderr}")
+
 for capability in (
     "ESP32BASE_ENABLE_BUS",
     "ESP32BASE_ENABLE_WATCHDOG",
@@ -186,6 +198,7 @@ for capability in (
     "ESP32BASE_ENABLE_MDNS",
     "ESP32BASE_ENABLE_WEB",
     "ESP32BASE_ENABLE_APP_CONFIG",
+    "ESP32BASE_ENABLE_WEB_FS",
     "ESP32BASE_ENABLE_OTA",
 ):
     expect_failure(

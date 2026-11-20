@@ -8,7 +8,7 @@ namespace esp32base_web {
 
 extern const char WEB_CSS_TYPE[] PROGMEM;
 extern const char WEB_HEAD[] PROGMEM;
-#if ESP32BASE_ENABLE_FS || ESP32BASE_ENABLE_OTA
+#if ESP32BASE_ENABLE_WEB_FS || ESP32BASE_ENABLE_OTA
 extern const char WEB_UPLOAD_HELPERS[] PROGMEM;
 #endif
 #if ESP32BASE_ENABLE_APP_CONFIG
@@ -87,7 +87,7 @@ void sendStatusTag(Esp32BaseWeb::UiTone tone, const char* text);
 void sendTaggedInfoRow(const char* label, const char* value, Esp32BaseWeb::UiTone tone);
 void sendStatusSectionStart(const char* title);
 void sendStatusSectionEnd();
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 void fsScanYield();
 void fsFormatCount(uint32_t count, char* out, size_t len);
 bool fsJoinPath(const char* dir, const char* name, char* out, size_t len);
@@ -129,7 +129,6 @@ void sendFsInventoryValue(const FsScan& scan, uint64_t fsUsed);
 void sendFsSummaryCell(const char* label, const char* value);
 void sendFsSummaryTable(const FsScan& scan);
 void sendFsSummaryRows(const FsScan& scan);
-void sendFsQuickSummaryRows();
 #endif
 #if ESP32BASE_ENABLE_WATCHDOG
 WatchdogTripState readWatchdogTripState();
@@ -190,10 +189,12 @@ void sendFileLogRuntimeNotice();
 #endif
 void sendFooterBarModeOption(const char* value, const char* label, Esp32BaseWeb::FooterBarMode mode);
 bool footerBarModeFromArg(const String& raw, Esp32BaseWeb::FooterBarMode& mode);
+#if ESP32BASE_ENABLE_WEB_FS
 void notifyToolsFormatFsSuccess(bool mountSuccess,
                                 bool fileLogReloadSuccess,
                                 uint8_t businessRecordStoreCount,
                                 uint8_t businessRecordStoreReloadedCount);
+#endif
 #if ESP32BASE_ENABLE_RECORD_STORE
 uint8_t businessRecordStoreCount();
 Esp32BaseRecordStore* businessRecordStoreAt(uint8_t index);
@@ -255,7 +256,9 @@ void handleToolsFileLogPost();
 void handleToolsFooterBarPost();
 void handleToolsRebootPost();
 void handleToolsWatchdogTripResetPost();
+#if ESP32BASE_ENABLE_WEB_FS
 void handleToolsFormatFsPost();
+#endif
 void handleToolsLogsClearPost();
 #if ESP32BASE_ENABLE_RECORD_STORE
 void handleToolsBusinessRecordsClearPost();
@@ -273,7 +276,7 @@ void handleAppConfigScript();
 extern const char WEB_OTA_SCRIPT_TAG[] PROGMEM;
 void handleOtaScript();
 #endif
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 extern const char WEB_FS_SCRIPT_TAG[] PROGMEM;
 void handleFsScript();
 #endif
@@ -291,7 +294,7 @@ void handleOtaRawUpload();
 void handleOtaApi();
 #endif
 void handleStatusPage();
-#if ESP32BASE_ENABLE_FS
+#if ESP32BASE_ENABLE_WEB_FS
 void handleFsPage();
 void handleFsDownloadGet();
 void handleFsCheckGet();

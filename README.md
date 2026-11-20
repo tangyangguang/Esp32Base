@@ -78,7 +78,7 @@ Web/Auth 不再内置启用 admin/admin。启用 Web 的业务必须在 `Esp32Ba
 
 业务首页推荐注册为 `/index`。在 `HOME_APP` 或 `HOME_COMBINED` 下，如果没有显式 `setHomePath()` 且存在 `/index` 业务页，裸 `/` 会跳转到 `/index`；如果应用确实需要直接渲染裸根路径，可显式 `setHomePath("/")` 并注册 GET `/` 业务页。只有裸 `/` 受 `HomeMode` 和 `configuredHomePath()` 控制；`/esp32base/status` 是 Status 页规范地址，`/esp32base` 与 `/esp32base/` 只负责重定向到该地址。System 设置与维护页固定为 `/esp32base/system`。即使底部横条关闭，Status 页正文仍保留 System 入口。
 
-启用 FS 的 profile 会默认启用系统诊断日志。实现/API 名称仍是 `Esp32BaseFileLog`，默认写入 `/esp32base/logs/system.log`，Web 入口为 `/esp32base/logs`，显示名为 `System Logs`。它面向开发、维护和运维排障，默认容量 `4 × 32KB`、模式 ERROR；运行时可切换 OFF、ERROR、WARN、INFO。Status 页按 Network、Runtime、Persistence、Firmware & OTA、Platform & Security 汇总运行态，并直接显示当前固件大小、网络参数、NVS 摘要和运行 ELF SHA；完整文件树仍位于 `/esp32base/fs`。页面不创建后台采样任务或自动刷新，所有状态只在页面请求时读取，关闭后没有持续运行负担。FS 不可用或写入失败时会显示 `unavailable`、`disabled` 或 `write fault` 等运行态。
+启用 FS 的 profile 会默认启用系统诊断日志。实现/API 名称仍是 `Esp32BaseFileLog`，默认写入 `/esp32base/logs/system.log`，Web 入口为 `/esp32base/logs`，显示名为 `System Logs`。它面向开发、维护和运维排障，默认容量 `4 × 32KB`、模式 ERROR；运行时可切换 OFF、ERROR、WARN、INFO。Status 页按 Network、Runtime、Persistence、Firmware & OTA、Platform & Security 汇总运行态，并直接显示当前固件大小、网络参数、NVS 摘要和运行 ELF SHA；显式开启 `ESP32BASE_ENABLE_WEB_FS=1` 后，可在 `/esp32base/fs` 查看文件树和管理文件。页面不创建后台采样任务或自动刷新，所有状态只在页面请求时读取，关闭后没有持续运行负担。FS 不可用或写入失败时会显示 `unavailable`、`disabled` 或 `write fault` 等运行态。
 
 需要长期保存浇水、开关周期、接触器运行区间等固定结构业务事实时，可启用 `ESP32BASE_ENABLE_RECORD_STORE=1`，为每种主要记录类型创建一个独立的 `Esp32BaseRecordStore`。应用负责定宽payload及其业务Schema；基础库统一添加ID、时间、持续时间和CRC，并负责顺序追加、分段轮转、掉电尾部恢复、分页读取和逻辑清空。每个版本使用 `/esp32base/records/<record-type>.v<version>/` 独立目录。
 
@@ -187,7 +187,7 @@ python3 scripts/pio_arduino.py 3 run -d examples/profile_baseline -e esp32_local
 | `partitions/esp32-c3-4mb-ota-balanced.csv` | ESP32-C3 4MB 双 OTA，两个 1.5MB 固件槽，剩余空间用于 LittleFS | `20 KB / 0x5000` | `8 KB / 0x2000` | `1.50 MB / 0x180000` | `896 KB / 0xE0000` | `64 KB / 0x10000` | C3 项目优先使用 |
 | `partitions/esp32-s3-8mb-ota-balanced.csv` | ESP32-S3 8MB 双 OTA，较宽松 app/FS 空间 | `20 KB / 0x5000` | `8 KB / 0x2000` | `2.25 MB / 0x240000` | `3.38 MB / 0x360000` | `64 KB / 0x10000` | S3 8MB 项目优先使用 |
 
-`Esp32BaseFs` 对业务暴露文本、二进制、追加、定长文件、目录、容量和按偏移读写 API，业务不需要直接 include `LittleFS.h` 或 Arduino `File`。容量读取优先使用 `storageInfo(total, used)`；固定容量文件先用 `createFixedFile()`，再用 `writeBytesAt()` 覆盖槽位；`appendBytes()` 适合低频追加。LittleFS mount failed 时不会自动格式化，需要清空或重建时只能通过明确维护动作调用 `Esp32BaseFs::format()` 或 Web System 页格式化入口。Web 格式化只清 LittleFS，不清 WiFi、Web Auth、业务 namespace 或 NVS 配置；业务如需同步清理，应使用 after-format callback 或事件自行处理。`/esp32base/fs?manage=1` 提供受限上传，上传保留本地文件名，只能选择已有目录；覆盖上传应避免中断时先清空旧文件。
+`Esp32BaseFs` 对业务暴露文本、二进制、追加、定长文件、目录、容量和按偏移读写 API，业务不需要直接 include `LittleFS.h` 或 Arduino `File`。容量读取优先使用 `storageInfo(total, used)`；固定容量文件先用 `createFixedFile()`，再用 `writeBytesAt()` 覆盖槽位；`appendBytes()` 适合低频追加。LittleFS mount failed 时不会自动格式化，需要清空或重建时只能通过明确维护动作调用 `Esp32BaseFs::format()` 或显式开启 `ESP32BASE_ENABLE_WEB_FS=1` 后使用 Web System 页格式化入口。Web 格式化只清 LittleFS，不清 WiFi、Web Auth、业务 namespace 或 NVS 配置；业务如需同步清理，应使用 after-format callback 或事件自行处理。`/esp32base/fs?manage=1` 提供受限上传，上传保留本地文件名，只能选择已有目录；覆盖上传应避免中断时先清空旧文件。
 
 LittleFS 中的 `/esp32base/**` 是基础库受管命名空间。系统诊断日志默认在 `/esp32base/logs/system.log`，已登记RecordStore位于 `/esp32base/records/**`；Web文件管理不允许上传、覆盖或删除受管路径。其他业务文件应放到 `/app/**`、`/data/**` 或项目自定义目录，并受 `Esp32BaseStorage::unmanagedWritableBytes()` 的容量保留约束。
 
