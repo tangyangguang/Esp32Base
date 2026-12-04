@@ -58,6 +58,7 @@ bool sameHost(const char* a, const char* b);
 bool extractUrlHost(const char* url, char* out, size_t len);
 bool requestSameOrigin();
 bool ensurePostAllowed(const char* context);
+bool checkWebRestartAllowed(const char* context);
 bool validDownloadFilename(const char* filename);
 bool appendQuotedHeaderValue(char* out, size_t len, const char* value);
 uint8_t appPageCount();

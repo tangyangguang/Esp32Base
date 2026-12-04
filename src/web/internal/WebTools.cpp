@@ -245,7 +245,7 @@ void sendBusinessRecordStoresClearPanel() {
 
 void handleRestart() {
     markRequest();
-    if (!ensurePostAllowed("restart")) {
+    if (!checkWebRestartAllowed("restart")) {
         return;
     }
     g_server.send(200, "text/plain", "restarting");
@@ -488,7 +488,7 @@ void handleToolsFooterBarPost() {
 
 void handleToolsRebootPost() {
     markRequest();
-    if (!ensurePostAllowed("tools_reboot")) {
+    if (!checkWebRestartAllowed("tools_reboot")) {
         return;
     }
     ESP32BASE_LOG_W("web", "restart_requested source=tools");

@@ -244,6 +244,51 @@ void test_native_dispatch_runs_registered_route_without_losing_request_inputs() 
     TEST_ASSERT_EQUAL_STRING("routed", Esp32BaseWeb::nativeTestResponse().body.c_str());
 }
 
+void test_web_restart_guard_runs_only_after_security_checks_on_both_routes() {
+    struct Reservation {
+        bool idle = false;
+        unsigned calls = 0;
+    } reservation;
+    Esp32BaseWeb::nativeTestReset();
+    Esp32BaseWeb::setRestartGuard([](void* context) {
+        auto& state = *static_cast<Reservation*>(context);
+        ++state.calls;
+        if (!state.idle) {
+            return false;
+        }
+        state.idle = false;
+        return true;
+    }, &reservation);
+
+    const char* routes[] = {"/esp32base/system/reboot", "/esp32base/api/restart"};
+    for (const char* path : routes) {
+        const unsigned before = reservation.calls;
+        Esp32BaseWeb::nativeTestBeginRequest(Esp32BaseWeb::METHOD_POST, path);
+        Esp32BaseWeb::nativeTestSetAuthenticated(false);
+        TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch(path, Esp32BaseWeb::METHOD_POST));
+        TEST_ASSERT_EQUAL(401, Esp32BaseWeb::nativeTestResponse().code);
+
+        Esp32BaseWeb::nativeTestBeginRequest(Esp32BaseWeb::METHOD_POST, path);
+        Esp32BaseWeb::nativeTestSetAuthenticated(true);
+        Esp32BaseWeb::nativeTestSetSameOrigin(false);
+        TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch(path, Esp32BaseWeb::METHOD_POST));
+        TEST_ASSERT_EQUAL(403, Esp32BaseWeb::nativeTestResponse().code);
+        TEST_ASSERT_EQUAL_UINT(before, reservation.calls);
+
+        Esp32BaseWeb::nativeTestSetSameOrigin(true);
+        TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch(path, Esp32BaseWeb::METHOD_POST));
+        TEST_ASSERT_EQUAL(409, Esp32BaseWeb::nativeTestResponse().code);
+        TEST_ASSERT_EQUAL_STRING("application busy", Esp32BaseWeb::nativeTestResponse().body.c_str());
+
+        reservation.idle = true;
+        TEST_ASSERT_TRUE(Esp32BaseWeb::nativeTestDispatch(path, Esp32BaseWeb::METHOD_POST));
+        TEST_ASSERT_EQUAL(200, Esp32BaseWeb::nativeTestResponse().code);
+        TEST_ASSERT_FALSE(reservation.idle);
+        TEST_ASSERT_EQUAL_UINT(before + 2, reservation.calls);
+    }
+    Esp32BaseWeb::setRestartGuard(nullptr);
+}
+
 void test_builtin_routes_home_esp32base_use_canonical_status() {
     Esp32BaseWeb::nativeTestReset();
     Esp32BaseWeb::setHomeMode(Esp32BaseWeb::HOME_ESP32BASE);
@@ -538,6 +583,7 @@ int main(int, char**) {
     RUN_TEST(test_native_redirect_see_other_is_captured);
     RUN_TEST(test_native_dispatch_runs_registered_route_without_losing_request_inputs);
     RUN_TEST(test_builtin_routes_home_esp32base_use_canonical_status);
+    RUN_TEST(test_web_restart_guard_runs_only_after_security_checks_on_both_routes);
     RUN_TEST(test_builtin_routes_home_app_keep_business_root_and_system_status);
     RUN_TEST(test_builtin_routes_home_combined_preserve_business_home_behavior);
     RUN_TEST(test_native_page_title_mirrors_route_title_capacity);

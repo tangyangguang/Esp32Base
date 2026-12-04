@@ -228,7 +228,7 @@ System 维护页：
 - WiFi Recovery设置区显示运行状态、当前GPIO、长按秒数和芯片构建默认值；保存要求认证与同源POST，成功后立即切换GPIO监听。页面必须提醒GPIO冲突由业务板负责，并说明长按只进入通常位于`192.168.4.1`的配置热点，不清除凭据、不重启。
 - Footer bar 模式设置只接受 Off、Status only、Links + status，保存后立即生效并写入 `eb_ui.footer_mode`；该设置只控制底部横条，不关闭直达 URL 或顶部业务导航。
 - 重启按钮必须有二次确认，并通过统一 lifecycle restart 执行；POST 响应必须替换浏览器历史到 GET URL，避免刷新重复提交。
-- `/esp32base/api/restart` 是脚本兼容入口，返回纯文本并立即进入重启流程，不提供 JSON 错误模型。
+- `/esp32base/api/restart` 是脚本兼容入口，返回纯文本。应用可用 `Esp32BaseWeb::setRestartGuard(guard, context)` 为它和 `/esp32base/system/reboot` 设置统一准入。Web 服务任务在认证与同源检查后、成功响应和任何重启持久化之前调用 guard。返回 false 时以纯文本 HTTP 409 拒绝，返回 true 时进入重启流程。默认允许，传 nullptr 清除。context 由应用管理，持续有效直到清除或更换。
 - 重启和格式化等危险操作必须分组显示，避免按钮与下一项标题贴得太近。
 - 启用 Watchdog 的 profile 显示 Watchdog lifetime/trip 小计维护；当 `wdt_trip_base` 大于 lifetime 时显示 `invalid baseline`，Reset Watchdog Trip 写入并回读确认 `eb_sys.wdt_trip_base` 和 `eb_sys.wdt_trip_time`，不清 `eb_sys.wdt_cnt`。
 - 启用 FS 的 profile 显示 `Format LittleFS`，该操作会删除日志和所有 LittleFS 文件，但不清除 WiFi、Web Auth、业务 namespace 或任何 NVS 配置。

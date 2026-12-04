@@ -165,6 +165,10 @@ public:
     static const char* footerBarModeName();
     static bool setBuiltinLabel(BuiltinPage page, const char* label);
     static void setHeadExtraCallback(Handler handler);
+    // Called on the Web service task after authentication and same-origin checks.
+    // A true return is admission to restart; nullptr restores default admission.
+    using RestartGuard = bool (*)(void* context);
+    static void setRestartGuard(RestartGuard guard, void* context = nullptr);
     // Active only when ESP32BASE_ENABLE_WEB_FS is enabled.
     static void setAfterFormatFsCallback(AfterFormatFsCallback cb, void* user = nullptr);
     static void clearAfterFormatFsCallback();

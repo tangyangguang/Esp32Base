@@ -18,6 +18,29 @@
 #include <stdio.h>
 #include <string.h>
 
+namespace {
+Esp32BaseWeb::RestartGuard g_restartGuard = nullptr;
+void* g_restartGuardContext = nullptr;
+}
+
+void Esp32BaseWeb::setRestartGuard(RestartGuard guard, void* context) {
+    g_restartGuard = guard;
+    g_restartGuardContext = guard ? context : nullptr;
+}
+
+namespace esp32base_web {
+bool checkWebRestartAllowed(const char* context) {
+    if (!Esp32BaseWeb::checkPostAllowed(context)) {
+        return false;
+    }
+    if (g_restartGuard && !g_restartGuard(g_restartGuardContext)) {
+        Esp32BaseWeb::sendText(409, "application busy");
+        return false;
+    }
+    return true;
+}
+} // namespace esp32base_web
+
 #if ESP32BASE_ENABLE_WEB_FS || ESP32BASE_WEB_NATIVE_TEST
 namespace {
 Esp32BaseWeb::AfterFormatFsCallback g_afterFormatFsCallback = nullptr;
@@ -422,12 +445,20 @@ void nativeRootRedirect() {
     setResponse(302, "text/plain", "", true);
 }
 
+void nativeWebRestart() {
+    if (esp32base_web::checkWebRestartAllowed("restart")) {
+        Esp32BaseWeb::sendText(200, "restarting");
+    }
+}
+
 void registerNativeBuiltinRoutes() {
     addNativeRoute("/", nullptr, Esp32BaseWeb::METHOD_GET, nativeRootRedirect, false);
     addNativeRoute("/esp32base", nullptr, Esp32BaseWeb::METHOD_GET, nativeStatusRedirect, false);
     addNativeRoute("/esp32base/", nullptr, Esp32BaseWeb::METHOD_GET, nativeStatusRedirect, false);
     addNativeRoute("/esp32base/status", "Status", Esp32BaseWeb::METHOD_GET, nativeStatusPage, false);
     addNativeRoute("/esp32base/system", "System", Esp32BaseWeb::METHOD_GET, nativeSystemPage, false);
+    addNativeRoute("/esp32base/system/reboot", nullptr, Esp32BaseWeb::METHOD_POST, nativeWebRestart, false);
+    addNativeRoute("/esp32base/api/restart", nullptr, Esp32BaseWeb::METHOD_POST, nativeWebRestart, false);
     addNativeRoute("/esp32base/logs", "System Logs", Esp32BaseWeb::METHOD_GET, nativeSimplePage, false);
     addNativeRoute("/esp32base/app-config", "App Config", Esp32BaseWeb::METHOD_GET, nativeSimplePage, false);
     addNativeRoute("/esp32base/wifi", "WiFi", Esp32BaseWeb::METHOD_GET, nativeSimplePage, false);
@@ -910,6 +941,7 @@ void Esp32BaseWeb::endJson() {
 }
 
 void Esp32BaseWeb::nativeTestReset() {
+    setRestartGuard(nullptr);
     clearAfterFormatFsCallback();
     NativeTestState& state = nativeState();
     state.method = METHOD_UNKNOWN;
